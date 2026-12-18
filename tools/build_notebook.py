@@ -41,7 +41,7 @@ The first version (PyTorch) used three separate checkpoints (T5, mT5, AraT5) and
 
 ### How to run (reproducibility)
 1. Open in **Google Colab** → *Runtime → Change runtime type → T4 GPU* (free). Total run time ≈ 1 h.
-2. T5Gemma 2 weights are gated: accept the Gemma license once at <https://www.kaggle.com/models/keras/t5gemma-2>, then add your Kaggle `KAGGLE_USERNAME` / `KAGGLE_KEY` in Colab *Secrets* (🔑 icon).
+2. T5Gemma 2 weights are gated: accept the Gemma license once at <https://www.kaggle.com/models/keras/t5gemma-2>, then add your Kaggle token in Colab *Secrets* (🔑 icon): `KAGGLE_API_TOKEN` for a new token (starts with `KGAT_`), or `KAGGLE_USERNAME` + `KAGGLE_KEY` for a legacy `kaggle.json`.
 3. *Run all*. Everything is seeded (`SEED = 42`); data splits are rebuilt deterministically from the Hugging Face Hub.
 4. The last cell zips `artifacts/`, `results/` and `figures/`: copy them into the repository so the **CPU-only** demo (`streamlit run app.py`) and `scripts/evaluate_cpu.py` can reuse the trained adapters.
 """)
@@ -59,11 +59,16 @@ if IN_COLAB:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements-colab.txt"], check=True)
     # Kaggle credentials (needed once to download the gated T5Gemma 2 preset)
     from google.colab import userdata
-    for k in ["KAGGLE_USERNAME", "KAGGLE_KEY"]:
+    # New Kaggle tokens (start with "KGAT_") -> secret KAGGLE_API_TOKEN;
+    # legacy kaggle.json keys -> secrets KAGGLE_USERNAME + KAGGLE_KEY.
+    found = []
+    for k in ["KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"]:
         try:
-            os.environ[k] = userdata.get(k)
+            os.environ[k] = userdata.get(k); found.append(k)
         except Exception:
-            print(f"!! add {k} to Colab secrets")
+            pass
+    print("Kaggle secrets found:", found or "NONE - add them in the key icon (Secrets) panel")
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "kagglehub"], check=True)
 os.environ["KERAS_BACKEND"] = "jax"          # fastest Keras backend on GPU and CPU (see README)
 # QF_DRY_RUN=1 -> tiny random T5Gemma 2 + small subsets: checks that every cell runs (CPU, minutes).
 DRY = os.environ.get("QF_DRY_RUN") == "1"
