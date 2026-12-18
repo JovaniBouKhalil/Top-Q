@@ -81,6 +81,10 @@ RESUME = True
 DRY = os.environ.get("QF_DRY_RUN") == "1"
 os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.90"
 sys.path.insert(0, "src")
+# Forget any qforge modules imported earlier in this Python process (e.g. a re-run
+# after `git pull`), so the code just pulled is the code that runs.
+for _m in [m for m in sys.modules if m == "qforge" or m.startswith("qforge.")]:
+    del sys.modules[_m]
 """)
 code(r"""
 import gc, time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
@@ -94,6 +98,7 @@ from qforge.evaluate import evaluate_system, save, save_json
 keras.utils.set_random_seed(C.SEED)
 for d in [C.RESULTS, C.FIGURES, C.ARTIFACTS]:
     d.mkdir(parents=True, exist_ok=True)
+print("qforge code: target format =", generator.FORMAT, "| checker file =", answerability.CLS_DIR.name + "/xlmr_v2_trainable.npz")
 print("Keras", keras.__version__, "| KerasHub", keras_hub.__version__, "| backend", keras.backend.backend())
 import jax; print("devices:", jax.devices())
 pd.set_option("display.max_colwidth", 120)
