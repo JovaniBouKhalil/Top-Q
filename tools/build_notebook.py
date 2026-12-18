@@ -78,7 +78,7 @@ os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.90"
 sys.path.insert(0, "src")
 """)
 code(r"""
-import time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
+import gc, time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
 import keras, keras_hub
 from qforge import config as C
 from qforge import data, baselines, generator, answerability, metrics, text_utils
@@ -282,6 +282,7 @@ print(f"text-only T5Gemma 2: {tot/1e6:.0f}M parameters")
 m = generator.build(rank=8, model=base_model)
 _, sec_per_step = generator.train(m, train_df.sample(min(160, len(train_df)), random_state=0), val_df.head(16), steps=20)
 print(f"{sec_per_step:.2f} s/step -> one epoch ≈ {sec_per_step*len(train_df)/C.GEN_BATCH/60:.1f} min")
+del m, base_model; gc.collect()   # free GPU memory before the real runs
 """)
 code(r"""
 CONFIGS = {
@@ -302,6 +303,7 @@ for name, cfg in CONFIGS.items():
     gen_runs[name] = dict(history=hist, sec_per_step=sps, trainable=trainable, total=total,
                           train_examples=len(trn), **cfg)
     print(name, {k: v for k, v in gen_runs[name].items() if k != "history"})
+    del model; gc.collect()       # only the small adapter is kept (on disk)
 save_json(gen_runs, "generator_training.json")
 """)
 code(r"""
