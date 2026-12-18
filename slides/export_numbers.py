@@ -1,0 +1,68 @@
+"""Collect every number the slides show into slides/numbers.json.
+
+The deck (build_deck.js) reads only this file, so re-running this script after
+new results and rebuilding the deck keeps the slides in sync with results/."""
+import json
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+R = ROOT / "results"
+
+test = pd.read_csv(R / "test_metrics.csv")
+SYSTEMS = {
+    "template": "Template",
+    "bilstm_attention": "BiLSTM",
+    "t5gemma2_multi_r8_greedy": "multi_r8",
+    "t5gemma2_multi_r4_greedy": "multi_r4",
+    "t5gemma2_en_r8_greedy": "en_r8",
+    "t5gemma2_multi_r8_sample4_rerank": "multi_r8 + rerank",
+}
+test = test[test.system.isin(SYSTEMS)]
+metrics = {}
+for r in test.itertuples():
+    metrics.setdefault(SYSTEMS[r.system], {})[r.lang] = {
+        k: round(float(getattr(r, k)), 4) for k in
+        ["BLEU", "chrF", "rougeL", "answerable", "answer_grounded", "answer_leak",
+         "well_formed", "sec_per_question"]} | {"rougeL_ci": r.rougeL_ci}
+
+pred = pd.read_json(R / "test_predictions.jsonl", lines=True)
+empty = {SYSTEMS[s]: {"question": round(float((g.question.str.strip() == "").mean()), 4),
+                      "answer": round(float((g.answer.str.strip() == "").mean()), 4)}
+         for s, g in pred.groupby("system") if s in SYSTEMS}
+
+boot = pd.read_csv(R / "paired_bootstrap.csv")
+b = boot[(boot.b == "template") & (boot.metric == "rougeL")].iloc[0]
+
+checker = pd.read_csv(R / "checker_metrics.csv", index_col=0)
+probe = pd.read_csv(R / "checker_mars_probe.csv", index_col=0)
+v1 = pd.read_csv(R / "v1_question_first" / "test_metrics.csv")
+v1_check = pd.read_csv(R / "v1_question_first" / "checker_metrics.csv", index_col=0)
+v1_pred = pd.read_json(R / "v1_question_first" / "test_predictions.jsonl", lines=True)
+v1_main = v1_pred[v1_pred.system == "t5gemma2_multi_r8_greedy"]
+train = pd.read_csv(R / "generator_training.csv").set_index("config")
+summary = pd.read_csv(ROOT / "data" / "processed" / "dataset_summary.csv")
+
+out = {
+    "metrics": metrics,
+    "empty": empty,
+    "vs_template_rougeL": {"diff": float(b.mean_diff), "lo": float(b.ci_low), "hi": float(b.ci_high)},
+    "checker": {lang: {k: float(checker.loc[lang, k]) for k in
+                       ["accuracy", "macro_F1", "AUROC", "ECE", "precision", "recall"]}
+                for lang in checker.index},
+    "probe": {lang: {"original": float(probe.loc[lang, "original_accepted"]),
+                     "probe": float(probe.loc[lang, "probe_accepted"])} for lang in probe.index},
+    "v1": {"rougeL": float(v1[(v1.system == "t5gemma2_multi_r8_greedy") & (v1.lang == "all")].rougeL.iloc[0]),
+           "empty_question": round(float((v1_main.question.str.strip() == "").mean()), 4),
+           "checker_accuracy": float(v1_check.loc["all", "accuracy"]),
+           "checker_auroc": float(v1_check.loc["all", "AUROC"])},
+    "lora": {"trainable": int(train.loc["multi_r8", "trainable_params"]),
+             "pct": float(train.loc["multi_r8", "trainable_pct"]),
+             "sec_per_step": float(train.loc["multi_r8", "sec_per_step"])},
+    "data": [{"lang": r.lang, "dataset": r.dataset.split(" (")[0], "license": r.license,
+              "split": r.split, "articles": int(r.articles), "questions": int(r.questions),
+              "groups": int(r.sentence_groups)} for r in summary.itertuples()],
+}
+(Path(__file__).parent / "numbers.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
+print("wrote slides/numbers.json")
