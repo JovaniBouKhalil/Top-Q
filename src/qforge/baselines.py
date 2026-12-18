@@ -130,7 +130,7 @@ class LSTMSeq2Seq:
                               epochs=epochs, batch_size=batch_size, callbacks=cb, verbose=2)
 
     # ------------------------------------------------------------- inference
-    def generate(self, inputs, batch_size=256):
+    def generate(self, inputs, batch_size=32):
         """Greedy decoding, one token at a time for a whole batch."""
         x = self.vectorize(inputs)
         outs = []
