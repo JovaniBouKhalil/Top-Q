@@ -144,12 +144,18 @@ def train(model, train_df, val_df, epochs=GEN_EPOCHS, batch_size=GEN_BATCH, step
 def save_adapter(model, name):
     path = ARTIFACTS / "generator" / f"{name}.lora.h5"
     path.parent.mkdir(parents=True, exist_ok=True)
+    (path.parent / "FORMAT").write_text(FORMAT)
     model.backbone.save_lora_weights(str(path))
     return path
 
 
+FORMAT = "answer_first"   # bump when the target format changes: old adapters are then never reused
+
+
 def adapter_exists(name):
-    return (ARTIFACTS / "generator" / f"{name}.lora.h5").exists()
+    d = ARTIFACTS / "generator"
+    marker = d / "FORMAT"
+    return (d / f"{name}.lora.h5").exists() and marker.exists() and marker.read_text().strip() == FORMAT
 
 
 def load_adapter(name, rank=LORA_RANK, model=None):
@@ -189,12 +195,12 @@ def generate(model, inputs, batch_size=16, max_length=GEN_DEC_LEN):
 
 def generate_reranked(model, inputs, windows, scorer, k=4, batch_size=16):
     """Sample ``k`` candidates per input (top-p) and keep the one with the
-    highest score = P(answerable) from the XLM-R checker, with a penalty for
-    candidates whose answer is not found in the window.
+    highest score = P(answerable) from the XLM-R checker, plus bonuses for a
+    well-formed question and an answer that is found in the window.
 
     ``scorer(questions, windows) -> array of probabilities``.
     Returns (best (question, answer) per input, all candidates)."""
-    from .metrics import answer_grounded
+    from .metrics import answer_grounded, well_formed
     set_decoding(model, "top_p")
     rep_inputs = [x for x in inputs for _ in range(k)]
     rep_windows = [w for w in windows for _ in range(k)]
@@ -203,7 +209,8 @@ def generate_reranked(model, inputs, windows, scorer, k=4, batch_size=16):
     best = []
     for i in range(len(inputs)):
         block = range(i * k, (i + 1) * k)
-        score = lambda j: probs[j] + 0.5 * answer_grounded(cands[j][1], rep_windows[j])
+        score = lambda j: (probs[j] + 0.5 * answer_grounded(cands[j][1], rep_windows[j])
+                           + 0.5 * well_formed(cands[j][0]))
         best.append(cands[max(block, key=score)])
     set_decoding(model, "greedy")
     return best, cands

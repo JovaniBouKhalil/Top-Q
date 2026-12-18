@@ -24,69 +24,100 @@ CLS_DIR = ARTIFACTS / "answerability"
 CLS_LORA_RANK = 16
 
 
-def build_classifier(seq_len=CLS_SEQ_LEN, lora_rank=CLS_LORA_RANK, lr=CLS_LR):
+_PRE = {}
+
+
+def get_preprocessor(seq_len=CLS_SEQ_LEN):
+    """XLM-R pair packer: <s> question </s></s> window </s>, padded to seq_len."""
+    import keras_hub
+    if seq_len not in _PRE:
+        _PRE[seq_len] = keras_hub.models.XLMRobertaTextClassifierPreprocessor.from_preset(
+            CLS_PRESET, sequence_length=seq_len)
+    return _PRE[seq_len]
+
+
+def encode(questions, windows, seq_len=CLS_SEQ_LEN, chunk=512):
+    """Tokenise (question, window) PAIRS into numpy arrays ourselves.
+
+    Bug fixed in v2: passing the pair tuple straight to fit()/predict() let Keras
+    read (questions, windows) as (inputs, labels) in some code paths, so the
+    model only ever saw the QUESTION and could not judge answerability
+    (AUROC 0.54).  Explicit encoding removes that ambiguity; the decoded
+    tokens are checked in tests/smoke_answerability.py.
+    """
+    pre = get_preprocessor(seq_len)
+    q = np.asarray(questions, dtype=object); w = np.asarray(windows, dtype=object)
+    ids, mask = [], []
+    for i in range(0, len(q), chunk):
+        out = pre(x=(q[i:i + chunk], w[i:i + chunk]))
+        ids.append(np.asarray(out["token_ids"])); mask.append(np.asarray(out["padding_mask"]))
+    return {"token_ids": np.concatenate(ids), "padding_mask": np.concatenate(mask)}
+
+
+def build_classifier(seq_len=CLS_SEQ_LEN, lora_rank=CLS_LORA_RANK, lr=CLS_LR, total_steps=None):
+    """XLM-R classifier WITHOUT an attached preprocessor (inputs come from encode()).
+
+    With ``total_steps`` the learning rate warms up linearly for 10 % of the
+    steps, then follows a cosine decay (stabilises LoRA at a high peak LR)."""
     import keras
     import keras_hub
     keras.utils.set_random_seed(SEED)
-    pre = keras_hub.models.XLMRobertaTextClassifierPreprocessor.from_preset(
-        CLS_PRESET, sequence_length=seq_len)
+    if total_steps:
+        warm = max(1, total_steps // 10)
+        lr = keras.optimizers.schedules.CosineDecay(0.0, decay_steps=total_steps - warm,
+                                                    warmup_target=lr, warmup_steps=warm)
     clf = keras_hub.models.XLMRobertaTextClassifier.from_preset(
-        CLS_PRESET, num_classes=2, preprocessor=pre, dropout=0.1)
+        CLS_PRESET, num_classes=2, preprocessor=None, dropout=0.1)
     if lora_rank:
         clf.backbone.enable_lora(rank=lora_rank)
     clf.compile(optimizer=keras.optimizers.AdamW(lr, weight_decay=0.01),
                 loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
                 metrics=["sparse_categorical_accuracy"])
+    clf._qf_seq_len = seq_len
     return clf
 
 
-def _head_layers(clf):
-    """Classification-head layers (everything with weights except the backbone)."""
-    return [l for l in clf.layers if l.weights and l is not clf.backbone
-            and "preprocessor" not in l.name]
-
-
-def _features(df):
-    # A tuple of two string arrays = a sentence pair for the preprocessor.
-    return (np.asarray(df.question, dtype=object), np.asarray(df.window, dtype=object))
-
-
 def train(train_df, val_df, epochs=CLS_EPOCHS, batch_size=CLS_BATCH, seq_len=CLS_SEQ_LEN,
-          steps=None, lora_rank=CLS_LORA_RANK, lr=CLS_LR, name="xlmr"):
+          steps=None, lora_rank=CLS_LORA_RANK, lr=CLS_LR, name="xlmr_v2"):
     import keras
-    clf = build_classifier(seq_len, lora_rank, lr)
+    n_steps = (steps or int(np.ceil(len(train_df) / batch_size))) * epochs
+    clf = build_classifier(seq_len, lora_rank, lr, total_steps=n_steps)
+    xtr = encode(train_df.question, train_df.window, seq_len)
+    xva = encode(val_df.question, val_df.window, seq_len)
     cb = [keras.callbacks.EarlyStopping(monitor="val_loss", patience=1, restore_best_weights=True)]
-    hist = clf.fit(x=_features(train_df), y=train_df.label.values,
-                   validation_data=(_features(val_df), val_df.label.values),
-                   epochs=epochs, batch_size=batch_size, steps_per_epoch=steps, callbacks=cb, verbose=1)
+    hist = clf.fit(x=xtr, y=train_df.label.values, validation_data=(xva, val_df.label.values),
+                   epochs=epochs, batch_size=batch_size, steps_per_epoch=steps, shuffle=True,
+                   callbacks=cb, verbose=1)
     save(clf, name)
     return clf, hist.history
 
 
-def save(clf, name="xlmr"):
+def save(clf, name="xlmr_v2"):
+    """Save every TRAINABLE tensor by name: LoRA A/B matrices, the query/value
+    biases (Keras' LoRA leaves them trainable, and save_lora_weights does not
+    store them) and the classification head.  A few MB instead of 1.1 GB."""
     CLS_DIR.mkdir(parents=True, exist_ok=True)
-    clf.backbone.save_lora_weights(str(CLS_DIR / f"{name}.lora.h5"))
-    arrays = {f"{i}_{j}": np.asarray(w) for i, l in enumerate(_head_layers(clf))
-              for j, w in enumerate(l.get_weights())}
-    np.savez(CLS_DIR / f"{name}_head.npz", **arrays)
+    np.savez(CLS_DIR / f"{name}_trainable.npz", **{v.path: np.asarray(v) for v in clf.trainable_weights})
 
 
-def exists(name="xlmr"):
-    return (CLS_DIR / f"{name}.lora.h5").exists() and (CLS_DIR / f"{name}_head.npz").exists()
+def exists(name="xlmr_v2"):
+    return (CLS_DIR / f"{name}_trainable.npz").exists()
 
 
-def load(name="xlmr", lora_rank=CLS_LORA_RANK):
-    clf = build_classifier(lora_rank=lora_rank)
-    clf.backbone.load_lora_weights(str(CLS_DIR / f"{name}.lora.h5"))
-    arrays = np.load(CLS_DIR / f"{name}_head.npz")
-    for i, l in enumerate(_head_layers(clf)):
-        l.set_weights([arrays[f"{i}_{j}"] for j in range(len(l.get_weights()))])
+def load(name="xlmr_v2", lora_rank=CLS_LORA_RANK, seq_len=CLS_SEQ_LEN):
+    clf = build_classifier(seq_len=seq_len, lora_rank=lora_rank)
+    arrays = np.load(CLS_DIR / f"{name}_trainable.npz")
+    by_path = {v.path: v for v in clf.trainable_weights}
+    missing = set(by_path) - set(arrays.files)
+    assert not missing, f"checkpoint lacks {sorted(missing)[:3]}"
+    for k, v in by_path.items():
+        v.assign(arrays[k])
     return clf
 
 
 def predict_proba(clf, questions, windows, batch_size=32):
     """Probability that each question is answerable from its window."""
     import keras
-    logits = clf.predict((np.asarray(questions, dtype=object), np.asarray(windows, dtype=object)),
-                         batch_size=batch_size, verbose=0)
+    x = encode(questions, windows, getattr(clf, "_qf_seq_len", CLS_SEQ_LEN))
+    logits = clf.predict(x, batch_size=batch_size, verbose=0)
     return np.asarray(keras.ops.softmax(logits, axis=-1))[:, 1]

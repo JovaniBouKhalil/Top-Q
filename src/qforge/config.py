@@ -80,8 +80,8 @@ LORA_RANK = 8
 CLS_PRESET = "xlm_roberta_base_multi"
 CLS_SEQ_LEN = 256
 CLS_BATCH = 16
-CLS_LR = 2e-5
-CLS_EPOCHS = 2
+CLS_LR = 1e-3          # peak LR for LoRA (with warmup + cosine decay); 2e-5 and 2e-4 did not learn
+CLS_EPOCHS = 3
 
 # Special markers used in the generator input / output
 HL = "<hl>"            # surrounds the answer-bearing sentence

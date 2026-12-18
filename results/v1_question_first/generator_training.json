@@ -1,0 +1,78 @@
+{
+  "multi_r8": {
+    "history": {
+      "loss": [
+        0.46589165925979614
+      ],
+      "sparse_categorical_accuracy": [
+        0.7251664996147156
+      ],
+      "val_loss": [
+        0.4358104467391968
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.7362515330314636
+      ]
+    },
+    "sec_per_step": 0.8818694881879752,
+    "trainable": 1069056,
+    "total": 537265408,
+    "train_examples": 6092,
+    "rank": 8,
+    "langs": [
+      "en",
+      "fr",
+      "ar"
+    ]
+  },
+  "multi_r4": {
+    "history": {
+      "loss": [
+        0.475710928440094
+      ],
+      "sparse_categorical_accuracy": [
+        0.7207248210906982
+      ],
+      "val_loss": [
+        0.4379824101924896
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.7362515330314636
+      ]
+    },
+    "sec_per_step": 0.878266092360489,
+    "trainable": 534528,
+    "total": 536730880,
+    "train_examples": 6092,
+    "rank": 4,
+    "langs": [
+      "en",
+      "fr",
+      "ar"
+    ]
+  },
+  "en_r8": {
+    "history": {
+      "loss": [
+        0.3630264103412628
+      ],
+      "sparse_categorical_accuracy": [
+        0.7451501488685608
+      ],
+      "val_loss": [
+        0.5092033743858337
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.7129946947097778
+      ]
+    },
+    "sec_per_step": 0.8738448041004772,
+    "trainable": 1069056,
+    "total": 537265408,
+    "train_examples": 6092,
+    "rank": 8,
+    "langs": [
+      "en"
+    ]
+  }
+}

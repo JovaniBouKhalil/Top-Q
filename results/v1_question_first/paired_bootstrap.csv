@@ -1,0 +1,11 @@
+a,b,metric,mean_diff,ci_low,ci_high
+t5gemma2_multi_r8_greedy,template,rougeL,-0.0146,-0.0319,0.0022
+t5gemma2_multi_r8_greedy,template,answerable,-0.0016,-0.0061,0.0
+t5gemma2_multi_r8_greedy,bilstm_attention,rougeL,0.0427,0.0216,0.0626
+t5gemma2_multi_r8_greedy,bilstm_attention,answerable,0.0,0.0,0.0
+t5gemma2_multi_r8_greedy,t5gemma2_multi_r4_greedy,rougeL,0.1036,0.0868,0.1212
+t5gemma2_multi_r8_greedy,t5gemma2_multi_r4_greedy,answerable,0.0,0.0,0.0
+t5gemma2_multi_r8_greedy,t5gemma2_en_r8_greedy,rougeL,0.0263,0.0082,0.0445
+t5gemma2_multi_r8_greedy,t5gemma2_en_r8_greedy,answerable,-0.0016,-0.0048,0.0
+t5gemma2_multi_r8_greedy,t5gemma2_multi_r8_sample4_rerank,rougeL,0.0178,0.0001,0.0335
+t5gemma2_multi_r8_greedy,t5gemma2_multi_r8_sample4_rerank,answerable,0.0,0.0,0.0

@@ -9,7 +9,7 @@ Pipeline (per language):
      between partitions (prevents leakage of facts and wording);
   4. build one generator example per question:
         input  = context window with the answer sentence wrapped in <hl>
-        target = "question <sep> answer"
+        target = "answer <sep> question"  (answer-first, see text_utils.build_target)
   5. for evaluation, group questions that share the same highlighted
      sentence: they become multiple references for that input;
   6. build balanced (window, question, label) pairs for the answerability

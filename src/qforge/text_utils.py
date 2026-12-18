@@ -75,16 +75,24 @@ def build_input(context, spans, idx, max_chars=CONTEXT_CHARS):
 
 
 def build_target(question, answer):
-    """Training target: the question followed by its (short) answer."""
-    return f"{question.strip()}{SEP}{answer.strip()}"
+    """Training target: the short ANSWER first, then the question about it.
+
+    v1 used "question <sep> answer": with greedy decoding the model skipped
+    the question in ~30 % of cases (it emitted "<sep>" first, because the
+    first word of a question -- What / Who / How / When... -- is uncertain,
+    while "<sep>" is one consistent token).  Answer-first ("answer-aware"
+    generation) makes the first step an easy copy from the passage and then
+    conditions the question on that answer.
+    """
+    return f"{answer.strip()}{SEP}{question.strip()}"
 
 
 def parse_output(text):
-    """Split a generated string into (question, answer).  Robust to a missing
-    separator (then the answer is empty)."""
+    """Split a generated "answer <sep> question" string into (question, answer).
+    Robust to a missing separator (then the whole text is taken as the question)."""
     text = text.replace("<eos>", "").replace("<pad>", "").strip()
     if SEP.strip() in text:
-        q, a = text.split(SEP.strip(), 1)
+        a, q = text.split(SEP.strip(), 1)
         return q.strip(), a.strip()
     return text, ""
 

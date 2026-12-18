@@ -9,7 +9,7 @@ Paste a passage in **English, French or Arabic**. The language is detected autom
 
 ```
 passage ──► language detection ──► sentence selection ──► <hl> sentence <hl> + context window
-        ──► T5Gemma 2 (270M+270M, LoRA)  ──►  "question <sep> answer"
+        ──► T5Gemma 2 (270M+270M, LoRA)  ──►  "answer <sep> question"
         ──► XLM-R checker: P(answerable)  ──►  keep / re-rank / export (worksheet, answer key, CSV)
 ```
 
