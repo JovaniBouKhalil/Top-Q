@@ -79,6 +79,8 @@ sys.path.insert(0, "src")
 """)
 code(r"""
 import gc, time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
+import tensorflow as tf
+tf.config.set_visible_devices([], "GPU")   # TF is only used for text preprocessing: keep the GPU for JAX
 import keras, keras_hub
 from qforge import config as C
 from qforge import data, baselines, generator, answerability, metrics, text_utils
@@ -193,7 +195,15 @@ lstm_hist = lstm.fit(train_df, val_df, epochs=1 if DRY else 25, batch_size=64)
 lstm_train_sec = time.time() - t0
 pd.DataFrame(lstm_hist.history)[["loss", "val_loss"]].plot(title="BiLSTM+attention: cross-entropy", figsize=(5, 3))
 plt.savefig(C.FIGURES / "lstm_curves.png", dpi=150); plt.show()
-lstm_fn = lambda inputs, langs: [text_utils.parse_output(t) for t in lstm.generate(inputs)]
+# Inference copy on the CPU: the LSTM is small, and this leaves all GPU memory to T5Gemma 2
+import jax
+cpu = jax.devices("cpu")[0]
+_w = [np.asarray(w) for w in lstm.model.get_weights()]
+with jax.default_device(cpu):
+    lstm.build(); lstm.model.set_weights(_w)
+def lstm_fn(inputs, langs):
+    with jax.default_device(cpu):
+        return [text_utils.parse_output(t) for t in lstm.generate(inputs, batch_size=64)]
 print(f"trained in {lstm_train_sec/60:.1f} min")
 """)
 
