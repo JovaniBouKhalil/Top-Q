@@ -1,0 +1,10 @@
+lang,dataset,license,split,articles,questions,sentence_groups,raw_records,after_cleaning
+en,SQuAD v1.1 (rajpurkar/squad),CC BY-SA 4.0,train,386,2500,2468,98169,97123
+en,SQuAD v1.1 (rajpurkar/squad),CC BY-SA 4.0,validation,49,435,300,98169,97123
+en,SQuAD v1.1 (rajpurkar/squad),CC BY-SA 4.0,test,49,458,300,98169,97123
+fr,PIAF v1.1 (AgentPublic/piaf),MIT,train,152,2500,1666,3835,3719
+fr,PIAF v1.1 (AgentPublic/piaf),MIT,validation,19,423,262,3835,3719
+fr,PIAF v1.1 (AgentPublic/piaf),MIT,test,20,401,240,3835,3719
+ar,ARCD (hsseinmz/arcd),MIT,train,116,1092,658,1395,1386
+ar,ARCD (hsseinmz/arcd),MIT,validation,14,132,79,1395,1386
+ar,ARCD (hsseinmz/arcd),MIT,test,16,162,98,1395,1386

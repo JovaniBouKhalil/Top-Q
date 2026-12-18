@@ -1,0 +1,17 @@
+# Local / CPU environment (Python 3.10-3.12). Tested on Windows 11, Python 3.11.
+keras>=3.10
+keras-hub>=0.34          # T5Gemma2Seq2SeqLM, XLMRobertaTextClassifier, pure-Python tokenizer path
+jax[cpu]>=0.6            # Keras backend (fastest on CPU)
+tensorflow-cpu>=2.18     # only for keras.layers.TextVectorization (LSTM baseline) and KerasHub packers
+grain>=0.2               # pure-Python data pipeline: no tensorflow-text needed (it has no Windows build)
+sentencepiece
+pandas>=2
+pyarrow
+numpy
+scikit-learn
+scipy
+sacrebleu>=2.4
+rouge-score
+matplotlib
+streamlit>=1.40
+kagglehub

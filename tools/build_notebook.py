@@ -1,0 +1,540 @@
+"""Builds notebooks/QuestionForge_Keras.ipynb from the cell list below
+(keeps the notebook diff-friendly and easy to regenerate).
+Run:  python tools/build_notebook.py
+"""
+import json
+from pathlib import Path
+
+CELLS = []
+
+
+def md(s):
+    CELLS.append(("markdown", s.strip("\n")))
+
+
+def code(s):
+    CELLS.append(("code", s.strip("\n")))
+
+
+# =============================================================================
+md(r"""
+# QuestionForge (Keras): multilingual automatic question generation
+**NLP Final Project 05: Automatic Question Generation** (Very Advanced, +5)
+Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Homsy — ESIB / USJ
+
+> *Generate factual questions from educational passages using a pretrained sequence-to-sequence model and assess relevance and answerability.*
+
+| | |
+|---|---|
+| **Task** | sentence in a passage → a factual question about it + its short answer, in **English, French and Arabic** |
+| **Baselines** | (1) rule-based WH template, (2) BiLSTM encoder–decoder with Luong attention trained from scratch (Keras) |
+| **Advanced model** | **T5Gemma 2** (270M encoder + 270M decoder, Gemma 3-based, KerasHub) fine-tuned with **LoRA** |
+| **Advanced component** | **XLM-RoBERTa answerability checker** (KerasHub, LoRA): scores every question, re-ranks sampled candidates, filters low-confidence questions (risk–coverage), stress-tested with unsupported-premise probes |
+| **Metrics** | BLEU-4, chrF++, ROUGE-L (multi-reference) · answerability, relevance, grounded answer, answer leakage, well-formedness · checker: accuracy, macro-F1, AUROC, ECE, confusion matrix |
+| **Framework** | Keras 3 + KerasHub (JAX backend), as in the course GPT-2 / Transformer notebooks |
+
+### Why we rebuilt the project
+The first version (PyTorch) used three separate checkpoints (T5, mT5, AraT5) and a **Qwen-4B** planner/editor to improve weak questions. Quality improved, but every question took far too long on CPU to demo live. This version uses:
+* **one** multilingual encoder–decoder for all three languages (T5Gemma 2 is built from Gemma 3, pretrained on 140+ languages);
+* the **highlighted-sentence** input format: the model writes the question *and* its answer in one pass, so no separate answer extractor is needed;
+* a small **discriminative** checker (one forward pass) instead of a generative LLM judge → milliseconds per question.
+
+### How to run (reproducibility)
+1. Open in **Google Colab** → *Runtime → Change runtime type → T4 GPU* (free). Total run time ≈ 1 h.
+2. T5Gemma 2 weights are gated: accept the Gemma license once at <https://www.kaggle.com/models/keras/t5gemma-2>, then add your Kaggle `KAGGLE_USERNAME` / `KAGGLE_KEY` in Colab *Secrets* (🔑 icon).
+3. *Run all*. Everything is seeded (`SEED = 42`); data splits are rebuilt deterministically from the Hugging Face Hub.
+4. The last cell zips `artifacts/`, `results/` and `figures/`: copy them into the repository so the **CPU-only** demo (`streamlit run app.py`) and `scripts/evaluate_cpu.py` can reuse the trained adapters.
+""")
+
+md("## 0. Setup")
+code(r"""
+# --- Environment -----------------------------------------------------------------
+import os, sys, subprocess
+IN_COLAB = "google.colab" in sys.modules
+REPO = "https://github.com/JovaniBouKhalil/Top-Q.git"
+if IN_COLAB:
+    if not os.path.exists("Top-Q"):
+        subprocess.run(["git", "clone", "-q", REPO], check=True)
+    os.chdir("Top-Q")
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements-colab.txt"], check=True)
+    # Kaggle credentials (needed once to download the gated T5Gemma 2 preset)
+    from google.colab import userdata
+    for k in ["KAGGLE_USERNAME", "KAGGLE_KEY"]:
+        try:
+            os.environ[k] = userdata.get(k)
+        except Exception:
+            print(f"!! add {k} to Colab secrets")
+os.environ["KERAS_BACKEND"] = "jax"          # fastest Keras backend on GPU and CPU (see README)
+# QF_DRY_RUN=1 -> tiny random T5Gemma 2 + small subsets: checks that every cell runs (CPU, minutes).
+DRY = os.environ.get("QF_DRY_RUN") == "1"
+os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.90"
+sys.path.insert(0, "src")
+""")
+code(r"""
+import time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
+import keras, keras_hub
+from qforge import config as C
+from qforge import data, baselines, generator, answerability, metrics, text_utils
+from qforge.evaluate import evaluate_system, save, save_json
+
+keras.utils.set_random_seed(C.SEED)
+for d in [C.RESULTS, C.FIGURES, C.ARTIFACTS]:
+    d.mkdir(parents=True, exist_ok=True)
+print("Keras", keras.__version__, "| KerasHub", keras_hub.__version__, "| backend", keras.backend.backend())
+import jax; print("devices:", jax.devices())
+pd.set_option("display.max_colwidth", 120)
+""")
+
+# =============================================================================
+md(r"""
+## 1. Datasets
+All three are human-written extractive QA datasets: every question was written by an annotator for a paragraph, and its answer is a span of that paragraph. We turn them around: **paragraph + answer sentence → question**.
+
+| Lang | Dataset | Source | Domain | License |
+|---|---|---|---|---|
+| EN | SQuAD v1.1 | <https://huggingface.co/datasets/rajpurkar/squad> | Wikipedia | CC BY-SA 4.0 |
+| FR | PIAF v1.1 | <https://huggingface.co/datasets/AgentPublic/piaf> | French Wikipedia | MIT |
+| AR | ARCD | <https://huggingface.co/datasets/hsseinmz/arcd> | Arabic Wikipedia | MIT |
+
+**Preprocessing** (`src/qforge/data.py`):
+1. keep only answers whose text is found exactly at `answer_start` (no guessed repairs); drop duplicated (paragraph, question) pairs;
+2. **split by article title** (80/10/10): no paragraph, and no other paragraph of the same article, is shared by train / validation / test → no leakage of facts or wording. An assertion checks it;
+3. sentence-split the paragraph, wrap the answer sentence in `<hl>` … `<hl>` and keep neighbouring sentences up to 900 characters (the model's context window);
+4. target = `question <sep> answer`;
+5. evaluation inputs are **grouped by highlighted sentence**: all gold questions about the same sentence are references (multi-reference BLEU/ROUGE is fairer, because many questions are valid for one sentence).
+
+**Subset justification:** SQuAD alone has 87k questions. We keep 2,500 training questions per language (Arabic only has 1,092): every language gets a similar weight, and one LoRA epoch takes about 10 minutes on a free T4. Evaluation uses up to 300 sentence groups per language.
+""")
+code(r"""
+summary = data.prepare_all()
+summary
+""")
+code(r"""
+train_df = data.load_split("gen", "train"); val_df = data.load_split("gen", "validation")
+eval_val = data.load_split("eval", "validation"); eval_test = data.load_split("eval", "test")
+ans = {s: data.load_split("answerability", s) for s in ["train", "validation", "test"]}
+if DRY:   # tiny subsets for the dry run only
+    train_df, val_df = train_df.groupby("lang").head(40), val_df.groupby("lang").head(8)
+    eval_val, eval_test = eval_val.groupby("lang").head(4), eval_test.groupby("lang").head(6)
+    ans = {s: d.groupby("lang").head(16) for s, d in ans.items()}
+print("generator train/val:", len(train_df), len(val_df), "| eval groups val/test:", len(eval_val), len(eval_test))
+print("answerability pairs:", {s: len(d) for s, d in ans.items()})
+ex = train_df.iloc[3]
+print("\nINPUT :", ex.input[:400], "...\nTARGET:", ex.target)
+""")
+
+md(r"""
+### 1.1 Exploration
+Lengths are measured with the **T5Gemma 2 SentencePiece tokenizer** (262k-token Gemma 3 vocabulary), which is what the model sees. They justify the encoder length of 320 tokens and the decoder length of 64 tokens.
+""")
+code(r"""
+gen_tok = (generator.text_only_model().preprocessor.tokenizer if DRY
+           else keras_hub.models.T5Gemma2Tokenizer.from_preset(C.GEN_PRESET))
+sample = train_df.groupby("lang").head(600)
+in_len = [len(t) for t in gen_tok.tokenize(list(sample.input))]
+out_len = [len(t) for t in gen_tok.tokenize(list(sample.target))]
+sample = sample.assign(input_tokens=in_len, target_tokens=out_len,
+                       q_words=sample.question.str.split().str.len(), a_words=sample.answer.str.split().str.len())
+eda = sample.groupby("lang")[["input_tokens", "target_tokens", "q_words", "a_words"]].describe(
+    percentiles=[.5, .95]).loc[:, (slice(None), ["mean", "50%", "95%", "max"])].round(1)
+display(eda)
+print("share of inputs <= 320 tokens:", np.mean(np.array(in_len) <= C.GEN_ENC_LEN).round(3),
+      "| targets <= 64 tokens:", np.mean(np.array(out_len) <= C.GEN_DEC_LEN).round(3))
+
+# question type distribution (first word) per language
+def qtype(q):
+    q = q.lower()
+    for k, keys in {"what/que/ما": ["what", "which", "que", "quel", "quoi", "qu'", "ما", "ماذا"],
+                    "who/qui/من": ["who", "whom", "qui", "من"], "when/quand/متى": ["when", "quand", "متى", "في أي عام"],
+                    "where/où/أين": ["where", "où", "أين"], "how many/combien/كم": ["how many", "how much", "combien", "كم"],
+                    "how/comment/كيف": ["how", "comment", "كيف"], "why/pourquoi/لماذا": ["why", "pourquoi", "لماذا"]}.items():
+        if any(w in q for w in keys):
+            return k
+    return "other"
+qt = pd.crosstab(train_df.question.map(qtype), train_df.lang, normalize="columns").round(3)
+
+fig, ax = plt.subplots(1, 3, figsize=(16, 4))
+for lang in C.LANGS:
+    ax[0].hist(sample[sample.lang == lang].input_tokens, bins=40, alpha=.5, label=lang)
+    ax[1].hist(sample[sample.lang == lang].target_tokens, bins=30, alpha=.5, label=lang)
+ax[0].axvline(C.GEN_ENC_LEN, color="k", ls="--"); ax[0].set_title("Encoder input length (tokens)"); ax[0].legend()
+ax[1].axvline(C.GEN_DEC_LEN, color="k", ls="--"); ax[1].set_title("Target length (tokens)")
+qt.plot.barh(ax=ax[2]); ax[2].set_title("Question type share (train)")
+plt.tight_layout(); plt.savefig(C.FIGURES / "eda.png", dpi=150); plt.show()
+eda.to_csv(C.RESULTS / "eda_lengths.csv"); qt.to_csv(C.RESULTS / "eda_question_types.csv")
+""")
+
+# =============================================================================
+md(r"""
+## 2. Baselines
+Both baselines receive **exactly the same input** as the advanced model (passage window with the highlighted sentence) and must output a question and an answer.
+
+* **Template (no learning):** find a year → *When*, a number → *How many*, a capitalised name → *Who/what*, else the last words → *What*; remove it from the sentence and prepend the WH-word (EN/FR/AR word lists).
+* **BiLSTM + attention (Keras, from scratch):** word-level `TextVectorization` (30k words, learned on train only), 128-d embeddings, bidirectional LSTM encoder (256), LSTM decoder initialised with the encoder states, dot-product (Luong) attention over the encoder outputs, softmax over the vocabulary. Teacher forcing, Adam 1e-3, early stopping on validation loss, greedy decoding.
+""")
+code(r"""
+template_fn = lambda inputs, langs: [baselines.template_question(x, l) for x, l in zip(inputs, langs)]
+for x, l in zip(eval_test.input[:3], eval_test.lang[:3]):
+    print(l, "|", text_utils.highlighted_sentence(x)[:150], "\n   ->", baselines.template_question(x, l))
+""")
+code(r"""
+t0 = time.time()
+lstm = baselines.LSTMSeq2Seq(vocab_size=30000, enc_len=160, dec_len=40, emb_dim=128, units=256)
+lstm.adapt(train_df.input, train_df.target)
+lstm.build(); lstm.model.summary()
+lstm_hist = lstm.fit(train_df, val_df, epochs=1 if DRY else 25, batch_size=64)
+lstm_train_sec = time.time() - t0
+pd.DataFrame(lstm_hist.history)[["loss", "val_loss"]].plot(title="BiLSTM+attention: cross-entropy", figsize=(5, 3))
+plt.savefig(C.FIGURES / "lstm_curves.png", dpi=150); plt.show()
+lstm_fn = lambda inputs, langs: [text_utils.parse_output(t) for t in lstm.generate(inputs)]
+print(f"trained in {lstm_train_sec/60:.1f} min")
+""")
+
+# =============================================================================
+md(r"""
+## 3. Answerability checker (advanced component, part 1)
+**Question:** *can this question be answered from this passage?* A binary classifier over the pair `(question, context window)`.
+
+* Model: **XLM-RoBERTa base** (`xlm_roberta_base_multi`, 100 languages) with a classification head; LoRA rank 16 on query/value + trained head (AdamW 2e-5, 2 epochs, early stopping, 256 tokens).
+* Data: every gold pair is a positive; negatives pair the same window with a question from **another paragraph of the same article** (*hard*: same topic and vocabulary) or **another article** (*easy*). Negatives whose answer string appears in the window are discarded. The classes are balanced.
+* It is used (1) as an automatic **answerability metric** for generated questions, (2) to **re-rank** sampled candidates, and (3) to **filter** questions in the demo.
+""")
+code(r"""
+t0 = time.time()
+clf, clf_hist = answerability.train(ans["train"], ans["validation"], **(dict(steps=2, seq_len=64, epochs=1) if DRY else {}))
+clf_train_sec = time.time() - t0
+print(f"checker trained in {clf_train_sec/60:.1f} min")
+checker = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
+""")
+code(r"""
+from sklearn.metrics import (accuracy_score, f1_score, precision_score, recall_score, roc_auc_score,
+                             confusion_matrix, ConfusionMatrixDisplay, brier_score_loss)
+te = ans["test"].copy()
+te["p"] = checker(list(te.question), list(te.window)); te["pred"] = (te.p >= .5).astype(int)
+
+def cls_report(d):
+    return dict(n=len(d), accuracy=accuracy_score(d.label, d.pred), precision=precision_score(d.label, d.pred, zero_division=0),
+                recall=recall_score(d.label, d.pred, zero_division=0), macro_F1=f1_score(d.label, d.pred, average="macro"),
+                AUROC=roc_auc_score(d.label, d.p) if d.label.nunique() > 1 else np.nan,
+                ECE=metrics.expected_calibration_error(d.p, d.label), Brier=brier_score_loss(d.label, d.p))
+checker_table = pd.DataFrame({k: cls_report(d) for k, d in [("all", te)] + list(te.groupby("lang"))}).T.round(3)
+display(checker_table)
+# accuracy per pair type: hard negatives are the difficult part
+display(te.groupby(["lang", "kind"]).apply(lambda d: (d.pred == d.label).mean()).unstack().round(3))
+checker_table.to_csv(C.RESULTS / "checker_metrics.csv")
+
+fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+ConfusionMatrixDisplay(confusion_matrix(te.label, te.pred), display_labels=["unanswerable", "answerable"]).plot(ax=ax[0], colorbar=False)
+ax[0].set_title("Checker confusion matrix (test)")
+bins = np.linspace(0, 1, 11); idx = np.digitize(te.p, bins) - 1
+rel = te.groupby(idx).agg(conf=("p", "mean"), acc=("label", "mean"), n=("p", "size"))
+ax[1].plot([0, 1], [0, 1], "k--"); ax[1].plot(rel.conf, rel.acc, "o-")
+ax[1].set_xlabel("predicted P(answerable)"); ax[1].set_ylabel("observed share answerable"); ax[1].set_title("Reliability diagram")
+plt.tight_layout(); plt.savefig(C.FIGURES / "checker_confusion_reliability.png", dpi=150); plt.show()
+""")
+md(r"""
+**Stress test: unsupported premise.** A checker that only matches words could accept a question with a false premise. We take gold test questions and add a qualifier that the passage never supports (*on Mars* / *sur Mars* / *على كوكب المريخ*). A good checker should reject them.
+""")
+code(r"""
+def add_mars(q, lang):
+    q = q.rstrip(" ?؟")
+    return {"en": q + " on Mars?", "fr": q + " sur Mars ?", "ar": q + " على كوكب المريخ؟"}[lang]
+pos = te[te.label == 1].copy()
+pos["q_probe"] = [add_mars(q, l) for q, l in zip(pos.question, pos.lang)]
+pos["p_probe"] = checker(list(pos.q_probe), list(pos.window))
+probe = pos.groupby("lang").agg(original_accepted=("p", lambda s: (s >= .5).mean()),
+                                probe_accepted=("p_probe", lambda s: (s >= .5).mean()),
+                                mean_drop=("p", "mean")).round(3)
+probe["mean_drop"] = (pos.groupby("lang").p.mean() - pos.groupby("lang").p_probe.mean()).round(3)
+display(probe); probe.to_csv(C.RESULTS / "checker_mars_probe.csv")
+""")
+
+# =============================================================================
+md(r"""
+## 4. Advanced model: T5Gemma 2 + LoRA
+* **Architecture.** Encoder–decoder Transformer adapted from Gemma 3 (270M + 270M). The encoder reads the passage with bidirectional self-attention; each decoder layer uses *merged* self + cross attention (one attention over [previous output tokens ; encoder states]), grouped-query attention, RoPE and Q/K-norm.
+* **Text-only.** The released checkpoint contains a 400M SigLIP vision tower. We rebuild the backbone without it and copy the text weights (`generator.text_only_model`): fewer parameters and no dummy image at every forward pass.
+* **LoRA.** `backbone.enable_lora(rank)` freezes all weights and adds trainable low-rank matrices to every query and value projection: $W_{eff} = W + BA$, $B \in \mathbb{R}^{d\times r}, A \in \mathbb{R}^{r\times d}$.
+* **Training.** AdamW 2e-4, batch 8, 1 epoch, encoder 320 / decoder 64 tokens, loss = token cross-entropy on the target (padding masked).
+
+### Experiment design (one change at a time)
+| Config | Training data | LoRA rank | What it tests |
+|---|---|---|---|
+| **A: multi_r8** (main) | EN+FR+AR | 8 | reference |
+| **B: multi_r4** | EN+FR+AR | 4 | capacity of the adapter |
+| **C: en_r8** | EN only (same number of steps) | 8 | is multilingual fine-tuning needed, or does English transfer zero-shot to FR/AR? |
+| decoding | – | – | greedy vs. 4 top-p samples re-ranked by the checker |
+
+The configuration is chosen on **validation**; the **test** set is used once for the final table.
+""")
+code(r"""
+base_model = generator.text_only_model()
+tr, tot = generator.count_params(base_model)
+print(f"text-only T5Gemma 2: {tot/1e6:.0f}M parameters")
+# --- timing test (20 steps) before the real runs --------------------------------
+m = generator.build(rank=8, model=base_model)
+_, sec_per_step = generator.train(m, train_df.sample(min(160, len(train_df)), random_state=0), val_df.head(16), steps=20)
+print(f"{sec_per_step:.2f} s/step -> one epoch ≈ {sec_per_step*len(train_df)/C.GEN_BATCH/60:.1f} min")
+""")
+code(r"""
+CONFIGS = {
+    "multi_r8": dict(rank=8, langs=["en", "fr", "ar"]),
+    "multi_r4": dict(rank=4, langs=["en", "fr", "ar"]),
+    "en_r8":    dict(rank=8, langs=["en"]),
+}
+gen_runs = {}
+for name, cfg in CONFIGS.items():
+    keras.backend.clear_session()
+    model = generator.build(rank=cfg["rank"], model=generator.text_only_model())
+    trn = train_df[train_df.lang.isin(cfg["langs"])]
+    if name == "en_r8":   # same number of optimisation steps as the multilingual runs (fair budget)
+        trn = trn.sample(len(train_df), replace=True, random_state=C.SEED)
+    hist, sps = generator.train(model, trn, val_df)
+    trainable, total = generator.count_params(model)
+    generator.save_adapter(model, name)
+    gen_runs[name] = dict(history=hist, sec_per_step=sps, trainable=trainable, total=total,
+                          train_examples=len(trn), **cfg)
+    print(name, {k: v for k, v in gen_runs[name].items() if k != "history"})
+save_json(gen_runs, "generator_training.json")
+""")
+code(r"""
+rows = []
+for name, r in gen_runs.items():
+    rows.append(dict(config=name, rank=r["rank"], train_langs="+".join(r["langs"]), trainable_params=r["trainable"],
+                     trainable_pct=100 * r["trainable"] / r["total"], train_loss=r["history"]["loss"][-1],
+                     val_loss=r["history"]["val_loss"][-1], sec_per_step=r["sec_per_step"]))
+train_table = pd.DataFrame(rows).round(4); display(train_table)
+train_table.to_csv(C.RESULTS / "generator_training.csv", index=False)
+""")
+
+md(r"""
+### 4.1 Model selection on the validation set (greedy decoding)
+""")
+code(r"""
+def t5_fn(model):
+    return lambda inputs, langs: generator.generate(model, inputs, batch_size=32)
+
+val_rows, val_frames, models = [], [], {}
+for name, cfg in CONFIGS.items():
+    keras.backend.clear_session()
+    models[name] = generator.load_adapter(name, rank=cfg["rank"], model=generator.text_only_model())
+    generator.set_decoding(models[name], "greedy")
+    df, rows = evaluate_system(name, t5_fn(models[name]), eval_val, checker)
+    val_rows += rows; val_frames.append(df)
+val_table = save(val_rows, val_frames, "validation")
+display(val_table[val_table.lang == "all"])
+BEST = val_table[val_table.lang == "all"].sort_values("rougeL", ascending=False).system.iloc[0]
+print("selected on validation ROUGE-L:", BEST)
+""")
+
+# =============================================================================
+md(r"""
+## 5. Final comparison on the held-out test set
+Every system receives the same 638 highlighted sentences (EN 300, FR 240, AR 98).
+""")
+code(r"""
+test_rows, test_frames = [], []
+systems = [("template", template_fn), ("bilstm_attention", lstm_fn)]
+systems += [(f"t5gemma2_{n}_greedy", t5_fn(models[n])) for n in CONFIGS]
+for name, fn in systems:
+    df, rows = evaluate_system(name, fn, eval_test, checker)
+    test_rows += rows; test_frames.append(df)
+    print(f"{name:28s} done")
+
+# decoding experiment on the selected model: 4 top-p samples re-ranked by the checker
+windows = [data.window_text(x) for x in eval_test.input]
+def rerank_fn(inputs, langs):
+    best, _ = generator.generate_reranked(models[BEST], inputs, windows, checker, k=4)
+    return best
+df, rows = evaluate_system(f"t5gemma2_{BEST}_sample4_rerank", rerank_fn, eval_test, checker)
+test_rows += rows; test_frames.append(df)
+
+test_table = save(test_rows, test_frames, "test")
+pred_test = pd.concat(test_frames)
+display(test_table[test_table.lang == "all"].round(3))
+""")
+code(r"""
+pivot = test_table.pivot(index="system", columns="lang", values=["rougeL", "chrF", "answerable"]).round(3)
+display(pivot)
+order = list(test_table[test_table.lang == "all"].system)
+fig, axes = plt.subplots(1, 3, figsize=(17, 4.5), sharey=True)
+for ax, metric, title in zip(axes, ["chrF", "rougeL", "answerable"], ["chrF++ (0-100)", "ROUGE-L F1", "Answerable (checker ≥ 0.5)"]):
+    t = test_table[test_table.lang != "all"].pivot(index="system", columns="lang", values=metric).loc[order]
+    t.plot.barh(ax=ax, width=.8); ax.set_title(title); ax.grid(axis="x", alpha=.3)
+plt.tight_layout(); plt.savefig(C.FIGURES / "test_comparison.png", dpi=150); plt.show()
+""")
+
+md(r"""
+### 5.1 Statistical check: paired bootstrap
+Is the selected T5Gemma configuration really better than the BiLSTM baseline and than the other LoRA configurations? We resample whole **paragraphs** 1,000 times and compute the 95 % interval of the ROUGE-L difference.
+""")
+code(r"""
+def paired_diff(a, b, metric="rougeL", n=1000):
+    A = pred_test[pred_test.system == a].set_index("input")[[metric, "context"]]
+    B = pred_test[pred_test.system == b].set_index("input")[metric]
+    d = (A[metric] - B.loc[A.index]).values
+    lo, hi = metrics.bootstrap_ci(d, A.context.values, n=n)
+    return dict(a=a, b=b, metric=metric, mean_diff=d.mean(), ci_low=lo, ci_high=hi)
+best_sys = f"t5gemma2_{BEST}_greedy"
+comps = [paired_diff(best_sys, s, m) for s in pred_test.system.unique() if s != best_sys for m in ["rougeL", "answerable"]]
+comp_table = pd.DataFrame(comps).round(4); display(comp_table)
+comp_table.to_csv(C.RESULTS / "paired_bootstrap.csv", index=False)
+""")
+
+# =============================================================================
+md(r"""
+## 6. Answerability analysis (advanced component, part 2)
+1. **Does the checker agree with the reference metrics?** Spearman correlation between P(answerable) and ROUGE-L / grounded answer.
+2. **Risk–coverage:** if the demo keeps only questions with P(answerable) ≥ τ, how many questions survive (coverage) and how good are they?
+""")
+code(r"""
+from scipy.stats import spearmanr
+main = pred_test[pred_test.system == best_sys].copy()
+print("Spearman P(answerable) vs ROUGE-L      :", round(float(spearmanr(main.p_answerable, main.rougeL).correlation), 3))
+print("Spearman P(answerable) vs grounded ans.:", round(float(spearmanr(main.p_answerable, main.answer_grounded).correlation), 3))
+rc = []
+for tau in np.linspace(0, .95, 20):
+    kept = main[main.p_answerable >= tau]
+    rc.append(dict(tau=tau, coverage=len(kept) / len(main), rougeL=kept.rougeL.mean(),
+                   grounded=kept.answer_grounded.mean(), well_formed=kept.well_formed.mean()))
+rc = pd.DataFrame(rc); rc.to_csv(C.RESULTS / "risk_coverage.csv", index=False)
+fig, ax = plt.subplots(figsize=(6, 4))
+for c in ["rougeL", "grounded", "well_formed"]:
+    ax.plot(rc.coverage, rc[c], "o-", label=c)
+ax.invert_xaxis(); ax.set_xlabel("coverage (share of questions kept)"); ax.set_ylabel("quality of kept questions")
+ax.set_title(f"Filtering by the checker ({best_sys})"); ax.legend(); ax.grid(alpha=.3)
+plt.tight_layout(); plt.savefig(C.FIGURES / "risk_coverage.png", dpi=150); plt.show()
+rc.iloc[[0, 10, 14, 18]].round(3)
+""")
+
+# =============================================================================
+md(r"""
+## 7. Error analysis
+Automatic error tags are computed for every generated question of the selected model, then we read examples of each tag in each language.
+* **malformed:** no question mark, or < 3 / > 30 words
+* **leak:** the answer is written inside its own question
+* **ungrounded answer:** the generated answer is not in the passage
+* **unanswerable:** checker P < 0.5
+* **off-sentence:** < 50 % of the content words come from the window (relevance)
+""")
+code(r"""
+def tags(r):
+    t = []
+    if not r.well_formed: t.append("malformed")
+    if r.answer_leak: t.append("leak")
+    if not r.answer_grounded: t.append("ungrounded answer")
+    if r.p_answerable < .5: t.append("unanswerable")
+    if r.relevance < .5: t.append("off-sentence")
+    return t or ["ok"]
+main["tags"] = main.apply(tags, axis=1)
+err = main.explode("tags").groupby(["lang", "tags"]).size().unstack(fill_value=0)
+err = (err.T / main.groupby("lang").size()).T.round(3); display(err)
+err.to_csv(C.RESULTS / "error_tags.csv")
+err.plot.bar(stacked=False, figsize=(9, 3.5), title="Error tags per language (share of questions)")
+plt.tight_layout(); plt.savefig(C.FIGURES / "error_tags.png", dpi=150); plt.show()
+""")
+code(r"""
+# representative successes (high ROUGE-L and answerable) and failures, per language
+cols = ["lang", "sentence", "question", "answer", "references", "rougeL", "p_answerable", "tags"]
+for lang in C.LANGS:
+    d = main[main.lang == lang]
+    print(f"===== {lang}: successes"); display(d.sort_values(["rougeL", "p_answerable"], ascending=False)[cols].head(3))
+    print(f"===== {lang}: failures");  display(d[d.tags.map(lambda t: t != ["ok"])].sample(min(4, len(d)), random_state=1)[cols])
+main[cols].to_json(C.RESULTS / "error_analysis_examples.jsonl", orient="records", lines=True, force_ascii=False)
+""")
+code(r"""
+# side-by-side for the same inputs: template vs BiLSTM vs T5Gemma 2
+side = pred_test.pivot_table(index="input", columns="system", values="question", aggfunc="first")
+pick = eval_test.groupby("lang").head(2).input
+side.loc[pick, ["template", "bilstm_attention", best_sys]]
+""")
+md(r"""
+### 7.1 Human evaluation sheet
+Automatic metrics do not measure correctness. `results/human_eval_sheet.csv` contains 60 blinded, shuffled items (20 per language, two systems). Each team member rates **fluency**, **relevance** and **answerability** from 1 to 3. The next cell summarises the ratings once the file is filled in.
+""")
+code(r"""
+rng = np.random.default_rng(C.SEED)
+items = []
+for lang in C.LANGS:
+    pool = eval_test[eval_test.lang == lang].input
+    ids = pool.sample(min(10, len(pool)), random_state=C.SEED)
+    for sysname in ["bilstm_attention", best_sys]:
+        d = pred_test[(pred_test.system == sysname) & pred_test.input.isin(ids)]
+        items += [dict(lang=lang, system=sysname, passage=data.window_text(r.input), question=r.question, answer=r.answer)
+                  for r in d.itertuples()]
+sheet = pd.DataFrame(items).sample(frac=1, random_state=C.SEED).reset_index(drop=True)
+key = sheet[["system"]].copy(); sheet = sheet.drop(columns="system")
+for c in ["fluency_1to3", "relevance_1to3", "answerable_1to3"]:
+    sheet[c] = ""
+hp = C.RESULTS / "human_eval_sheet.csv"
+if not hp.exists() and not DRY:
+    sheet.to_csv(hp, index=False); key.to_csv(C.RESULTS / "human_eval_key.csv", index=False)
+filled = pd.read_csv(hp) if hp.exists() else sheet
+if filled["fluency_1to3"].replace("", np.nan).notna().any():
+    filled["system"] = pd.read_csv(C.RESULTS / "human_eval_key.csv").system
+    display(filled.groupby(["system", "lang"])[["fluency_1to3", "relevance_1to3", "answerable_1to3"]].mean().round(2))
+else:
+    print("sheet written to", hp, "- fill it in and re-run this cell")
+""")
+
+# =============================================================================
+md(r"""
+## 8. Demo path: automatic language detection and latency
+The demo never asks for the language: `text_utils.detect_language` (Arabic-script ratio, then French vs English function words) chooses it. Here we check it on every test passage and measure the CPU-relevant latency of one question.
+""")
+code(r"""
+detected = eval_test.context.map(text_utils.detect_language)
+print("language detection accuracy on test passages:", round(float((detected == eval_test.lang).mean()), 4))
+display(pd.crosstab(eval_test.lang, detected, rownames=["gold"], colnames=["detected"]))
+passage = ("La photosynthèse est le processus par lequel les plantes vertes transforment l'énergie lumineuse en énergie chimique. "
+           "Elle se déroule principalement dans les chloroplastes, qui contiennent de la chlorophylle.")
+spans = text_utils.split_sentences(passage)
+inputs = [text_utils.build_input(passage, spans, i) for i in range(len(spans))]
+t0 = time.time(); qa = generator.generate(models[BEST], inputs); dt = time.time() - t0
+p = checker([q for q, _ in qa], [data.window_text(x) for x in inputs])
+for (q, a), pp in zip(qa, p):
+    print(f"[{text_utils.detect_language(passage)}] {q}  ->  {a}   (P answerable = {pp:.2f})")
+print(f"{dt/len(inputs):.2f} s per question on {jax.devices()[0].platform.upper()}")
+""")
+
+md(r"""
+## 9. Conclusions and limitations
+*(Filled in from the tables above. See the README and the slides for the final numbers.)*
+* **Main result:** the LoRA-adapted T5Gemma 2 is compared with the template and BiLSTM baselines on the same inputs using reference metrics (BLEU, chrF++, ROUGE-L) and reference-free metrics (answerability, grounding, well-formedness). Paired paragraph bootstrap intervals show which differences are reliable.
+* **Variations:** rank 4 vs 8 (adapter capacity) and English-only vs multilingual training (cross-lingual transfer); greedy vs sample-and-rerank decoding.
+* **Answerability:** the XLM-R checker is fast enough for live use. Its accuracy, calibration (ECE, reliability diagram), hard-negative accuracy and false-premise probe show what it can and cannot detect. The risk–coverage curve shows the cost of filtering.
+* **Limitations:** reference metrics punish valid questions that differ from the gold wording; the checker is trained on gold questions, so its judgement of *generated* questions is an estimate (hence the human sheet); Arabic has ~1k training questions only; Wikipedia ≠ school textbooks; a 270M model can still produce fluent questions with a wrong focus or a wrong answer.
+""")
+code(r"""
+# Package everything needed by the CPU demo + slides
+for p in ["artifacts/generator", "artifacts/answerability", "results", "figures"]:
+    print(p, sorted(os.listdir(p))[:12])
+import zipfile
+with zipfile.ZipFile("questionforge_outputs.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for p in ["artifacts/generator", "artifacts/answerability", "results", "figures"]:
+        for root, _, fs in os.walk(p):
+            for f in fs:
+                z.write(os.path.join(root, f))
+if IN_COLAB and not DRY:
+    from google.colab import files; files.download("questionforge_outputs.zip")
+""")
+
+
+def build():
+    nb = {"cells": [], "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "T4"},
+                                   "kernelspec": {"display_name": "Python 3", "name": "python3"},
+                                   "language_info": {"name": "python"}},
+          "nbformat": 4, "nbformat_minor": 0}
+    for kind, src in CELLS:
+        cell = {"cell_type": kind, "metadata": {}, "source": src.splitlines(keepends=True)}
+        if kind == "code":
+            cell.update(outputs=[], execution_count=None)
+        nb["cells"].append(cell)
+    out = Path(__file__).resolve().parents[1] / "notebooks" / "QuestionForge_Keras.ipynb"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
+    print("wrote", out, len(CELLS), "cells")
+
+
+if __name__ == "__main__":
+    build()

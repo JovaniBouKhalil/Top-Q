@@ -1,0 +1,6 @@
+# Extra packages on top of the Google Colab image (which already has jax[cuda], tensorflow, pandas, sklearn...)
+keras>=3.10
+keras-hub>=0.34
+tensorflow-text
+sacrebleu>=2.4
+rouge-score

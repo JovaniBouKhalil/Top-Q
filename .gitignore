@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+data/raw/
+data/processed/*.jsonl
+artifacts/t5gemma2_text_only/
+artifacts/**/_smoke*
+artifacts/answerability/*.weights.h5
+*.zip
+.streamlit/secrets.toml
+
+# course material from the teacher (not redistributed)
+source - files/
