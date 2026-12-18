@@ -9,6 +9,7 @@ va = data.load_split("gen", "validation").sample(60, random_state=0)
 ev = data.load_split("eval", "test").groupby("lang").head(5)
 m = baselines.LSTMSeq2Seq(vocab_size=3000, units=64, emb_dim=32)
 m.adapt(tr.input, tr.target); m.build(); m.fit(tr, va, epochs=1)
+w = m.model.get_weights(); m.build(use_cudnn=False); m.model.set_weights(w)
 from qforge.text_utils import parse_output
 df, rows = evaluate_system("lstm", lambda x, l: [parse_output(t) for t in m.generate(x)], ev)
 df2, rows2 = evaluate_system("template", lambda x, l: [baselines.template_question(i, g) for i, g in zip(x, l)], ev)

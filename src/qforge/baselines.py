@@ -94,7 +94,9 @@ class LSTMSeq2Seq:
         return (x, y[:, :-1]), y[:, 1:]
 
     # ----------------------------------------------------------------- model
-    def build(self):
+    def build(self, use_cudnn="auto"):
+        """use_cudnn=False builds the plain-LSTM version (needed for a CPU copy
+        when a GPU is present; the weights are identical)."""
         import keras
         from keras import layers
         keras.utils.set_random_seed(SEED)
@@ -102,10 +104,10 @@ class LSTMSeq2Seq:
         dec_in = keras.Input((self.dec_len,), dtype="int32", name="decoder_tokens")
         enc_emb = layers.Embedding(self.vocab_size, self.emb_dim)(enc_in)
         enc_out, fh, fc, bh, bc = layers.Bidirectional(
-            layers.LSTM(self.units // 2, return_sequences=True, return_state=True))(enc_emb)
+            layers.LSTM(self.units // 2, return_sequences=True, return_state=True, use_cudnn=use_cudnn))(enc_emb)
         state = [layers.Concatenate()([fh, bh]), layers.Concatenate()([fc, bc])]
         dec_emb = layers.Embedding(self.vocab_size, self.emb_dim)(dec_in)
-        dec_out = layers.LSTM(self.units, return_sequences=True)(dec_emb, initial_state=state)
+        dec_out = layers.LSTM(self.units, return_sequences=True, use_cudnn=use_cudnn)(dec_emb, initial_state=state)
         # Padding (id 0) of the passage is masked so attention ignores it;
         # padded *target* positions are ignored by the loss (ignore_class=0).
         enc_mask = keras.ops.not_equal(enc_in, 0)

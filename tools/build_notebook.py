@@ -205,7 +205,7 @@ import jax
 cpu = jax.devices("cpu")[0]
 _w = [np.asarray(w) for w in lstm.model.get_weights()]
 with jax.default_device(cpu):
-    lstm.build(); lstm.model.set_weights(_w)
+    lstm.build(use_cudnn=False); lstm.model.set_weights(_w)
 def lstm_fn(inputs, langs):
     with jax.default_device(cpu):
         return [text_utils.parse_output(t) for t in lstm.generate(inputs, batch_size=64)]
