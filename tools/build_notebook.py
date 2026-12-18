@@ -334,6 +334,9 @@ val_table = save(val_rows, val_frames, "validation")
 display(val_table[val_table.lang == "all"])
 BEST = val_table[val_table.lang == "all"].sort_values("rougeL", ascending=False).system.iloc[0]
 print("selected on validation ROUGE-L:", BEST)
+for n in [n for n in models if n != BEST]:   # keep only the selected model on the GPU
+    del models[n]
+gc.collect()
 """)
 
 # =============================================================================
@@ -343,12 +346,20 @@ Every system receives the same 638 highlighted sentences (EN 300, FR 240, AR 98)
 """)
 code(r"""
 test_rows, test_frames = [], []
-systems = [("template", template_fn), ("bilstm_attention", lstm_fn)]
-systems += [(f"t5gemma2_{n}_greedy", t5_fn(models[n])) for n in CONFIGS]
-for name, fn in systems:
+for name, fn in [("template", template_fn), ("bilstm_attention", lstm_fn)]:
     df, rows = evaluate_system(name, fn, eval_test, checker)
     test_rows += rows; test_frames.append(df)
     print(f"{name:28s} done")
+# T5Gemma configurations: one model on the GPU at a time (a T4 cannot hold all three)
+for n, cfg in CONFIGS.items():
+    mdl = models[n] if n in models else generator.load_adapter(n, rank=cfg["rank"], model=generator.text_only_model())
+    generator.set_decoding(mdl, "greedy")
+    df, rows = evaluate_system(f"t5gemma2_{n}_greedy", t5_fn(mdl), eval_test, checker)
+    test_rows += rows; test_frames.append(df)
+    print(f"{'t5gemma2_' + n + '_greedy':28s} done")
+    if n != BEST:
+        del mdl
+    gc.collect()
 
 # decoding experiment on the selected model: 4 top-p samples re-ranked by the checker
 windows = [data.window_text(x) for x in eval_test.input]
