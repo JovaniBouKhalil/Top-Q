@@ -71,6 +71,10 @@ def save(clf, name="xlmr"):
     np.savez(CLS_DIR / f"{name}_head.npz", **arrays)
 
 
+def exists(name="xlmr"):
+    return (CLS_DIR / f"{name}.lora.h5").exists() and (CLS_DIR / f"{name}_head.npz").exists()
+
+
 def load(name="xlmr", lora_rank=CLS_LORA_RANK):
     clf = build_classifier(lora_rank=lora_rank)
     clf.backbone.load_lora_weights(str(CLS_DIR / f"{name}.lora.h5"))

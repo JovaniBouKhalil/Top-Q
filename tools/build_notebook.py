@@ -53,9 +53,11 @@ import os, sys, subprocess
 IN_COLAB = "google.colab" in sys.modules
 REPO = "https://github.com/JovaniBouKhalil/Top-Q.git"
 if IN_COLAB:
-    if not os.path.exists("Top-Q"):
-        subprocess.run(["git", "clone", "-q", REPO], check=True)
-    os.chdir("Top-Q")
+    if os.path.basename(os.getcwd()) != "Top-Q":
+        if not os.path.exists("Top-Q"):
+            subprocess.run(["git", "clone", "-q", REPO], check=True)
+        os.chdir("Top-Q")
+    subprocess.run(["git", "pull", "-q"])          # latest code when the runtime is reused
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements-colab.txt"], check=True)
     # Kaggle credentials (needed once to download the gated T5Gemma 2 preset)
     from google.colab import userdata
@@ -72,6 +74,9 @@ if IN_COLAB:
     os.environ["DISABLE_COLAB_CACHE"] = "true"
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "kagglehub"], check=True)
 os.environ["KERAS_BACKEND"] = "jax"          # fastest Keras backend on GPU and CPU (see README)
+# RESUME: reuse adapters / checker already trained in this runtime (artifacts/ on disk)
+# instead of training again, e.g. after a Colab session restart.  Set to False to retrain everything.
+RESUME = True
 # QF_DRY_RUN=1 -> tiny random T5Gemma 2 + small subsets: checks that every cell runs (CPU, minutes).
 DRY = os.environ.get("QF_DRY_RUN") == "1"
 os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.90"
@@ -218,9 +223,11 @@ md(r"""
 """)
 code(r"""
 t0 = time.time()
-clf, clf_hist = answerability.train(ans["train"], ans["validation"], **(dict(steps=2, seq_len=64, epochs=1) if DRY else {}))
-clf_train_sec = time.time() - t0
-print(f"checker trained in {clf_train_sec/60:.1f} min")
+if RESUME and answerability.exists():
+    clf = answerability.load(); print("checker loaded from artifacts/answerability (RESUME)")
+else:
+    clf, clf_hist = answerability.train(ans["train"], ans["validation"], **(dict(steps=2, seq_len=64, epochs=1) if DRY else {}))
+    print(f"checker trained in {(time.time() - t0)/60:.1f} min")
 checker = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
 """)
 code(r"""
@@ -288,11 +295,14 @@ code(r"""
 base_model = generator.text_only_model()
 tr, tot = generator.count_params(base_model)
 print(f"text-only T5Gemma 2: {tot/1e6:.0f}M parameters")
-# --- timing test (20 steps) before the real runs --------------------------------
-m = generator.build(rank=8, model=base_model)
-_, sec_per_step = generator.train(m, train_df.sample(min(160, len(train_df)), random_state=0), val_df.head(16), steps=20)
-print(f"{sec_per_step:.2f} s/step -> one epoch ≈ {sec_per_step*len(train_df)/C.GEN_BATCH/60:.1f} min")
-del m, base_model; gc.collect()   # free GPU memory before the real runs
+already = RESUME and all(generator.adapter_exists(n) for n in ["multi_r8", "multi_r4", "en_r8"])
+if not already:
+    # --- timing test (20 steps) before the real runs --------------------------------
+    m = generator.build(rank=8, model=base_model)
+    _, sec_per_step = generator.train(m, train_df.sample(min(160, len(train_df)), random_state=0), val_df.head(16), steps=20)
+    print(f"{sec_per_step:.2f} s/step -> one epoch ≈ {sec_per_step*len(train_df)/C.GEN_BATCH/60:.1f} min")
+    del m
+del base_model; gc.collect()   # free GPU memory before the real runs
 """)
 code(r"""
 CONFIGS = {
@@ -300,8 +310,12 @@ CONFIGS = {
     "multi_r4": dict(rank=4, langs=["en", "fr", "ar"]),
     "en_r8":    dict(rank=8, langs=["en"]),
 }
+prev_file = C.RESULTS / "generator_training.json"
+prev = json.load(open(prev_file)) if (RESUME and prev_file.exists()) else {}
 gen_runs = {}
 for name, cfg in CONFIGS.items():
+    if name in prev and generator.adapter_exists(name):
+        gen_runs[name] = prev[name]; print(name, "reused from artifacts/generator (RESUME)"); continue
     keras.backend.clear_session()
     model = generator.build(rank=cfg["rank"], model=generator.text_only_model())
     trn = train_df[train_df.lang.isin(cfg["langs"])]

@@ -148,6 +148,10 @@ def save_adapter(model, name):
     return path
 
 
+def adapter_exists(name):
+    return (ARTIFACTS / "generator" / f"{name}.lora.h5").exists()
+
+
 def load_adapter(name, rank=LORA_RANK, model=None):
     model = build(rank=rank, model=model)
     model.backbone.load_lora_weights(str(ARTIFACTS / "generator" / f"{name}.lora.h5"))
