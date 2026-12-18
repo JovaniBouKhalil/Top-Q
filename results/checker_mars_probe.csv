@@ -1,0 +1,4 @@
+lang,original_accepted,probe_accepted,mean_drop
+ar,0.92,0.451,0.424
+en,0.967,0.762,0.204
+fr,0.835,0.446,0.342

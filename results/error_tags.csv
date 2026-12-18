@@ -1,0 +1,4 @@
+lang,leak,malformed,off-sentence,ok,unanswerable,ungrounded answer
+ar,0.02,0.051,0.051,0.235,0.0,0.724
+en,0.03,0.023,0.02,0.443,0.013,0.5
+fr,0.042,0.029,0.104,0.504,0.046,0.362

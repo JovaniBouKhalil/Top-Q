@@ -1,0 +1,78 @@
+{
+  "multi_r8": {
+    "history": {
+      "loss": [
+        0.4879377782344818
+      ],
+      "sparse_categorical_accuracy": [
+        0.7170671820640564
+      ],
+      "val_loss": [
+        0.45254600048065186
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.7295815348625183
+      ]
+    },
+    "sec_per_step": 0.8241884170241869,
+    "trainable": 1069056,
+    "total": 537265408,
+    "train_examples": 6092,
+    "rank": 8,
+    "langs": [
+      "en",
+      "fr",
+      "ar"
+    ]
+  },
+  "multi_r4": {
+    "history": {
+      "loss": [
+        0.5008125901222229
+      ],
+      "sparse_categorical_accuracy": [
+        0.7116730213165283
+      ],
+      "val_loss": [
+        0.4568922519683838
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.7288106679916382
+      ]
+    },
+    "sec_per_step": 0.8155662328239501,
+    "trainable": 534528,
+    "total": 536730880,
+    "train_examples": 6092,
+    "rank": 4,
+    "langs": [
+      "en",
+      "fr",
+      "ar"
+    ]
+  },
+  "en_r8": {
+    "history": {
+      "loss": [
+        0.3805822730064392
+      ],
+      "sparse_categorical_accuracy": [
+        0.7353051900863647
+      ],
+      "val_loss": [
+        0.5199090242385864
+      ],
+      "val_sparse_categorical_accuracy": [
+        0.704098641872406
+      ]
+    },
+    "sec_per_step": 0.8068845550532103,
+    "trainable": 1069056,
+    "total": 537265408,
+    "train_examples": 6092,
+    "rank": 8,
+    "langs": [
+      "en"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+config,rank,train_langs,trainable_params,trainable_pct,train_loss,val_loss,sec_per_step
+multi_r8,8,en+fr+ar,1069056,0.199,0.4879,0.4525,0.8242
+multi_r4,4,en+fr+ar,534528,0.0996,0.5008,0.4569,0.8156
+en_r8,8,en,1069056,0.199,0.3806,0.5199,0.8069

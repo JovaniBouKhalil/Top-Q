@@ -1,0 +1,6 @@
+,input_tokens,input_tokens,input_tokens,input_tokens,target_tokens,target_tokens,target_tokens,target_tokens,q_words,q_words,q_words,q_words,a_words,a_words,a_words,a_words
+,mean,50%,95%,max,mean,50%,95%,max,mean,50%,95%,max,mean,50%,95%,max
+lang,,,,,,,,,,,,,,,,
+ar,188.8,177.0,320.0,461.0,26.5,25.0,44.0,64.0,6.4,6.0,11.0,15.0,5.2,4.0,14.0,14.0
+en,151.0,152.0,203.1,341.0,20.1,19.0,31.0,44.0,10.0,10.0,17.0,27.0,3.1,2.0,9.0,20.0
+fr,181.8,179.0,236.0,282.0,24.3,23.0,42.0,60.0,10.0,9.0,16.0,22.0,4.2,3.0,12.0,24.0
