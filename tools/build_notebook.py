@@ -68,6 +68,8 @@ if IN_COLAB:
         except Exception:
             pass
     print("Kaggle secrets found:", found or "NONE - add them in the key icon (Secrets) panel")
+    # Download gated weights with OUR token, not through Colab's own Kaggle mount (which returns 403)
+    os.environ["DISABLE_COLAB_CACHE"] = "true"
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "kagglehub"], check=True)
 os.environ["KERAS_BACKEND"] = "jax"          # fastest Keras backend on GPU and CPU (see README)
 # QF_DRY_RUN=1 -> tiny random T5Gemma 2 + small subsets: checks that every cell runs (CPU, minutes).
