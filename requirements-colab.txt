@@ -1,6 +1,6 @@
 # Extra packages on top of the Google Colab image (which already has jax[cuda], tensorflow, pandas, sklearn...)
 keras>=3.10
 keras-hub>=0.34
-tensorflow-text
+grain>=0.2          # pure-Python preprocessing path (same as the tested local setup; no tensorflow-text needed)
 sacrebleu>=2.4
 rouge-score
