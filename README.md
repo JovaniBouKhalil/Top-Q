@@ -27,6 +27,7 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `src/qforge/metrics.py` | BLEU, chrF++, ROUGE-L (multi-reference, Unicode-safe), relevance, grounding, leakage, ECE, bootstrap CI |
 | `src/qforge/evaluate.py` | identical evaluation harness for every system |
 | `src/qforge/study.py` | study mode: sentence selection, question filters, de-duplication |
+| `src/qforge/examples.py` | the example chapters shown by the app and the Colab demo |
 | `app.py` | Streamlit demo (CPU): upload a chapter (PDF / DOCX / TXT), get flash cards + answer key |
 | `scripts/evaluate_cpu.py` | CPU-only re-evaluation of a seeded subset |
 | `scripts/reevaluate_cpu.py` | full CPU re-evaluation with the `<eos>` fix (writes the final `results/`) |
@@ -77,14 +78,14 @@ Test set: 638 sentence groups (EN 300, FR 240, AR 98), used once. `multi_r4` was
 * **Bug found and fixed:** at generation time KerasHub did not append `<eos>` to the encoder input as in training, which gave 74 % empty answers. `generator.match_training_encoder` fixes it (now 0.3 %); the numbers before the fix are kept in `results/v2_before_eos_fix/`.
 
 ### Study-mode filter (what the demo shows)
-Uploaded PDFs and Word files are first cleaned (`study.text_from_pages`: page numbers, letter-spaced banners, repeated headers and footers, headings and table rows are removed, bullets become sentences). The demo then keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific (no "this structure" without context), the answer has the right type (a number for "how many", a date for "when"), and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 66 % of questions:
+Uploaded PDFs and Word files are first cleaned (`study.text_from_pages`: page numbers, letter-spaced banners, repeated headers and footers, headings and table rows are removed, bullets become sentences). The demo then keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific (no "this structure" without context), the answer has the right type (a number for "how many", a date for "when"), and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 65 % of questions:
 
 | | share | ROUGE-L | grounded | answer leak |
 |---|---|---|---|---|
-| kept | 0.66 | **0.350** | 1.000 | 0.000 |
-| dropped | 0.34 | 0.243 | 0.851 | 0.178 |
+| kept | 0.65 | **0.352** | 1.000 | 0.000 |
+| dropped | 0.35 | 0.243 | 0.855 | 0.172 |
 
-Gain +0.107 ROUGE-L, 95 % CI [0.074, 0.141] (`results/study_filter.json`).
+Gain +0.109 ROUGE-L, 95 % CI [0.076, 0.142] (`results/study_filter.json`).
 
 ### Human evaluation
 60 blinded items (10 passages per language × template / model), rated 1–3 by three team members; items 1–30 by one rater, items 31–60 by two (`scripts/human_eval.py`).
@@ -99,6 +100,10 @@ Gain +0.107 ROUGE-L, 95 % CI [0.074, 0.141] (`results/study_filter.json`).
 Model vs template: Mann-Whitney p < 0.001 (fluency), 0.004 (relevance), 0.40 (answerable). Kept vs dropped: p = 0.018 (relevance), 0.019 (answerable), so the automatic filter removes the questions humans dislike (`results/human_eval_vs_filter.json`). Inter-rater agreement (quadratic Cohen's kappa, 30 shared items): fluency 0.55, relevance 0.20, answerable 0.25; this is a small, low-agreement study and is reported as such.
 
 ## How to run
+### 0. Quick demo in Colab (≈ 5 min, no training)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/JovaniBouKhalil/Top-Q/blob/main/notebooks/QuestionForge_demo_colab.ipynb)
+[`notebooks/QuestionForge_demo_colab.ipynb`](notebooks/QuestionForge_demo_colab.ipynb) loads the trained adapter and checker from this repository and turns the example chapters, or a chapter you paste or upload, into filtered revision questions. It needs the same Kaggle secret as below (the base model is gated). Built by `tools/build_demo_notebook.py`.
+
 ### 1. Train and evaluate (free Colab T4, ≈ 1 h)
 1. Accept the Gemma license for **T5Gemma 2** on Kaggle: https://www.kaggle.com/models/keras/t5gemma-2
 2. In Colab: *File → Open notebook → GitHub* → `JovaniBouKhalil/Top-Q` → `notebooks/QuestionForge_Keras.ipynb`. Select the T4 GPU runtime and add the `KAGGLE_USERNAME` and `KAGGLE_KEY` secrets.

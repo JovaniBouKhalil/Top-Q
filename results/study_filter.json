@@ -1,12 +1,12 @@
 {
   "system": "t5gemma2_multi_r4_greedy",
-  "kept_share": 0.664576802507837,
-  "rougeL_kept": 0.3501697852919812,
-  "rougeL_dropped": 0.24286473201962616,
-  "rougeL_gain": 0.10730505327235501,
+  "kept_share": 0.6536050156739812,
+  "rougeL_kept": 0.3519584151304556,
+  "rougeL_dropped": 0.24288860862714934,
+  "rougeL_gain": 0.10906980650330628,
   "rougeL_gain_ci": [
-    0.07419238358821181,
-    0.14118534852734815
+    0.07586349026974287,
+    0.14173344849669747
   ],
   "rougeL_by_reason": {
     "answer does not fit the question": {
@@ -30,12 +30,12 @@
       "size": 4
     },
     "gives its answer away": {
-      "mean": 0.2908,
-      "size": 26
+      "mean": 0.2808,
+      "size": 33
     },
     "kept": {
-      "mean": 0.3502,
-      "size": 424
+      "mean": 0.352,
+      "size": 417
     },
     "no answer": {
       "mean": 0.1667,

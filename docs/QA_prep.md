@@ -77,7 +77,7 @@ Rule-based: more than 30 % Arabic-script letters → Arabic; otherwise count Fre
 4. It removes duplicates (the same answer, or 60 % shared words).
 
 **Does the filter help?**
-On the test set, kept questions have ROUGE-L 0.350 vs 0.243 for dropped ones, and 100 % grounded answers (`results/study_filter.csv`).
+On the test set, kept questions have ROUGE-L 0.352 vs 0.243 for dropped ones, and 100 % grounded answers (`results/study_filter.csv`).
 
 **How fast is it?**
 A 6-question chapter takes about 8 to 18 s on a laptop CPU in fast mode. The model is warmed up at start-up. Inputs are padded to a few fixed lengths so JAX does not recompile for every new passage.

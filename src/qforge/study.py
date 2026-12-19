@@ -228,8 +228,9 @@ def reject_reason(question, answer, window, sentence):
         return "answer from another sentence"
     if about_sentence(question, answer, sentence) < 0.5:
         return "question about another sentence"
-    if answer_leak(question, answer):
-        return "gives its answer away"
+    aw = content_words(answer)
+    if answer_leak(question, answer) or (aw and all(_match(w, tokenize(question)) for w in aw)):
+        return "gives its answer away"                        # also "word embedding" -> "word embeddings"
     if len(answer.split()) > 12:
         return "answer too long"
     if re.match(r"^\s*(?:chapter|section|figure|table|page|slide|part|chapitre|partie|tableau|الفصل|الشكل|الجدول)\b",
