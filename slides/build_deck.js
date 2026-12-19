@@ -317,7 +317,7 @@ async function icon(name, color = "#FFFFFF") {
   // ------------------------------------------------------------ 10. study mode + human evaluation
   pres.addSection({ title: "Analysis" });
   s = content("Analysis", "Study mode keeps the questions humans rate best");
-  const HU = N.human.summary, HV = N.human.vs_filter, SF = N.study_filter;
+  const HU = N.human.summary, HV = N.human.vs_filter, SF = N.study_filter, HC = N.human.ce_summary, AK = N.answer_check;
   const crit = ["fluency", "relevance", "answerable"];
   const modelKey = Object.keys(HU).find((k) => k !== "template");
   s.addChart(pres.charts.BAR, [
@@ -332,14 +332,14 @@ async function icon(name, color = "#FFFFFF") {
   card(s, { x: 8.7, y: 1.45, w: 4.0, h: 2.45 }, "Stat card filter");
   bigStat(s, `${f3(SF.rougeL_kept)}`, `ROUGE-L of kept questions (${pct(SF.kept_share, 0)}) vs ${f3(SF.rougeL_dropped)} dropped; kept answers always in the text`, 9.0, 1.55, 3.5, C.accent1);
   tb(s, [
-    { text: "Study mode drops ", options: { bold: true } },
-    { text: "questions about another sentence, answers given away, vague questions, and what the checker rejects.", options: { breakLine: true } },
     { text: "Humans agree: ", options: { bold: true } },
     { text: `dropped questions score ${HV.dropped_mean.relevance.toFixed(1)} relevance vs ${HV.kept_mean.relevance.toFixed(1)} kept (p = ${HV.p_kept_vs_dropped.relevance.toFixed(2)}).`, options: { breakLine: true } },
-    { text: "Agreement: ", options: { bold: true } },
-    { text: `kappa ${N.human.agreement.kappa.B.fluency.toFixed(2)} fluency, ${N.human.agreement.kappa.B.relevance.toFixed(2)} relevance: a small study.` },
+    { text: "Wrong answers: ", options: { bold: true } },
+    { text: `an XLM-R reader (F1 ${AK.test.all.f1.toFixed(2)}) drops ${pct(AK.test.all.wrong_answer_caught, 0)} of them, ${pct(AK.test.all.right_answer_rejected, 1)} of right ones.`, options: { breakLine: true } },
+    { text: "Round 2 (AI / NLP, 1–5): ", options: { bold: true } },
+    { text: `fluency ${HC[modelKey].fluency.toFixed(1)} vs ${HC.template.fluency.toFixed(1)}, kappa ${N.human.ce_agreement.mean_pairwise_kappa.fluency.toFixed(2)}.` },
   ], { x: 8.7, y: 4.1, w: 4.0, h: 2.6, fontSize: 13, paraSpaceAfter: 6 });
-  s.addNotes(`Model vs template: fluency p < 0.001, relevance p = ${N.human.agreement.mannwhitney_p.relevance}, answerable p = ${N.human.agreement.mannwhitney_p.answerable} (not significant: the template copies the sentence, so it is usually answerable). Filter gain in ROUGE-L ${f3(SF.rougeL_gain)}, 95% CI [${f3(SF.rougeL_gain_ci[0])}, ${f3(SF.rougeL_gain_ci[1])}].`);
+  s.addNotes(`Model vs template: fluency p < 0.001, relevance p = ${N.human.agreement.mannwhitney_p.relevance}, answerable p = ${N.human.agreement.mannwhitney_p.answerable} (not significant: the template copies the sentence, so it is usually answerable). Filter gain in ROUGE-L ${f3(SF.rougeL_gain)}, 95% CI [${f3(SF.rougeL_gain_ci[0])}, ${f3(SF.rougeL_gain_ci[1])}]. Round-1 agreement: kappa ${N.human.agreement.kappa.B.fluency.toFixed(2)} fluency, ${N.human.agreement.kappa.B.relevance.toFixed(2)} relevance. Round 2 (20 AI/NLP/networking items, 2 raters): raters' complaint was wrong answers, e.g. 'main protocol on the Internet' answered with 'routing packets'. The checker cannot see this (deleting the answer barely changes its score, AUROC 0.47), so a second XLM-R was fine-tuned with LoRA as an extractive reader; a question is dropped when the reader confidently finds a different answer (round-trip consistency, Alberti et al. 2019). It catches that question.`);
 
   // ------------------------------------------------------------ 11. error analysis -> fixes
   s = content("Analysis", "Error analysis found three bugs, and we fixed them");
@@ -374,7 +374,7 @@ async function icon(name, color = "#FFFFFF") {
   s.addText([
     { text: `One 540M model asks questions in 3 languages and beats both baselines (ROUGE-L ${f3(M.multi_r4.all.rougeL)} vs ${f3(M.Template.all.rougeL)}; humans: fluency ${HU[modelKey].fluency.toFixed(1)} vs ${HU.template.fluency.toFixed(1)}).`, options: { bullet: true, breakLine: true } },
     { text: `Multilingual training lifts Arabic by ${pct(arGain, 0)}; the checker reaches AUROC ${N.checker.all.AUROC.toFixed(3)}.`, options: { bullet: true, breakLine: true } },
-    { text: "Study mode turns a chapter into checked revision questions in seconds on a laptop CPU.", options: { bullet: true, breakLine: true } },
+    { text: "Study mode turns a chapter into checked revision questions on a laptop CPU; a second reader drops questions shown with the wrong answer.", options: { bullet: true, breakLine: true } },
     { text: "Limits: reference metrics miss good paraphrases, little Arabic data, checker partly matches words, small human study.", options: { bullet: true } },
   ], { placeholder: "body", paraSpaceAfter: 10, fontSize: 17 });
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 9.6, y: 2.0, w: 3.1, h: 3.4, rectRadius: 0.15, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: "Demo card" });
