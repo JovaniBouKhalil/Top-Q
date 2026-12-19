@@ -77,6 +77,15 @@ Test set: 638 sentence groups (EN 300, FR 240, AR 98), used once. `multi_r4` was
 * **Checker** (XLM-R LoRA, 2,042 test pairs): accuracy 0.924, macro-F1 0.924, AUROC 0.978, ECE 0.015.
 * **Bug found and fixed:** at generation time KerasHub did not append `<eos>` to the encoder input as in training, which gave 74 % empty answers. `generator.match_training_encoder` fixes it (now 0.3 %); the numbers before the fix are kept in `results/v2_before_eos_fix/`.
 
+### How much does it copy the sentence?
+| | new content words (not in the sentence) | longest run copied word for word | question length |
+|---|---|---|---|
+| Template | 0.5 % | 23.8 words | 30.2 words |
+| T5Gemma 2 `multi_r4` | 31 % | 3.8 words | 9.1 words |
+| Human questions (references) | 53 % | 2.3 words | 9.5 words |
+
+The model writes short questions like the annotators and does not copy the sentence like the template, but it rephrases less than humans (`results/copying.csv`).
+
 ### Study-mode filter (what the demo shows)
 Uploaded PDFs and Word files are first cleaned (`study.text_from_pages`: page numbers, letter-spaced banners, repeated headers and footers, headings and table rows are removed, bullets become sentences). The demo then keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific (no "this structure" without context), the answer has the right type (a number for "how many", a date for "when"), and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 65 % of questions:
 

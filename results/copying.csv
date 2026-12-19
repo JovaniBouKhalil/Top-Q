@@ -1,0 +1,4 @@
+system,novel_content_words,longest_copied_run,q_len
+template,0.005,23.8,30.2
+t5gemma2_multi_r4_greedy,0.307,3.8,9.1
+human references,0.529,2.3,9.5
