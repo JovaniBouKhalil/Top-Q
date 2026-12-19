@@ -26,8 +26,11 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `src/qforge/answerability.py` | XLM-R (LoRA) pair classifier |
 | `src/qforge/metrics.py` | BLEU, chrF++, ROUGE-L (multi-reference, Unicode-safe), relevance, grounding, leakage, ECE, bootstrap CI |
 | `src/qforge/evaluate.py` | identical evaluation harness for every system |
-| `app.py` | Streamlit demo (CPU) |
-| `scripts/evaluate_cpu.py` | CPU-only re-evaluation from the committed adapters |
+| `src/qforge/study.py` | study mode: sentence selection, question filters, de-duplication |
+| `app.py` | Streamlit demo (CPU): upload a chapter (PDF / DOCX / TXT), get flash cards + answer key |
+| `scripts/evaluate_cpu.py` | CPU-only re-evaluation of a seeded subset |
+| `scripts/reevaluate_cpu.py` | full CPU re-evaluation with the `<eos>` fix (writes the final `results/`) |
+| `scripts/evaluate_study_filter.py`, `scripts/human_eval.py`, `scripts/human_eval_vs_filter.py` | filter analysis, human-rating sheets and their summary |
 | `tests/` | smoke tests (tiny random models, no gated download) |
 | `artifacts/` | small LoRA adapters + checker head (a few MB; no full model weights) |
 | `results/`, `figures/` | metric tables, predictions and plots used in the slides |
@@ -46,15 +49,54 @@ passage ──► language detection ──► sentence selection ──► <hl>
 |---|---|
 | Template | rule-based WH rewrite of the highlighted sentence (no learning) |
 | BiLSTM + attention | Keras encoder–decoder trained from scratch (30k-word vocabulary, 256 units) |
-| T5Gemma 2 `multi_r8` | **main**: LoRA rank 8, EN+FR+AR |
-| T5Gemma 2 `multi_r4` | variation: LoRA rank 4 |
+| T5Gemma 2 `multi_r8` | LoRA rank 8, EN+FR+AR |
+| T5Gemma 2 `multi_r4` | LoRA rank 4, EN+FR+AR (**selected on validation**) |
 | T5Gemma 2 `en_r8` | variation: English-only training (zero-shot FR/AR transfer), same number of steps |
 | `…_sample4_rerank` | decoding variation: 4 nucleus samples re-ranked by the checker vs. greedy |
 
 The configuration is selected on validation ROUGE-L, and the test set is used once. Differences are reported with paired paragraph-bootstrap 95 % intervals.
 
 ## Results
-Final numbers come from `results/test_metrics.csv`, `results/checker_metrics.csv`, `results/paired_bootstrap.csv` and `results/risk_coverage.csv`, all written by the notebook (see the slides).
+Test set: 638 sentence groups (EN 300, FR 240, AR 98), used once. `multi_r4` was selected on validation ROUGE-L (0.327 vs 0.319 for `multi_r8`).
+
+| System | BLEU | chrF++ | ROUGE-L [95 % CI] | answerable | grounded | well-formed | answer leak |
+|---|---|---|---|---|---|---|---|
+| Template | 5.5 | 32.0 | 0.228 [0.215, 0.240] | 1.000* | 1.000 | 0.630 | 0.027 |
+| BiLSTM + attention | 0.0 | 5.9 | 0.044 [0.040, 0.048] | 0.843 | 0.002 | 0.157 | 0.002 |
+| T5Gemma 2 `multi_r8` | 13.6 | 30.6 | 0.315 [0.298, 0.333] | 0.983 | 0.958 | 0.994 | 0.050 |
+| **T5Gemma 2 `multi_r4` (selected)** | 13.2 | 30.8 | **0.314 [0.297, 0.333]** | 0.973 | 0.950 | 0.992 | 0.060 |
+| T5Gemma 2 `en_r8` | 11.6 | 31.3 | 0.284 [0.265, 0.304] | 0.970 | 0.953 | 0.940 | 0.125 |
+| `multi_r4` sample-4 + rerank | 11.2 | 29.4 | 0.280 [0.263, 0.297] | 0.995 | 0.987 | 1.000 | 0.052 |
+
+\* the template copies the sentence, so the passage always "answers" it, but 37 % of its outputs are not well-formed questions.
+
+* **vs template:** +0.087 ROUGE-L, paired bootstrap 95 % CI [0.071, 0.103]. **vs English-only:** Arabic 0.273 vs 0.174, French 0.247 vs 0.181 (`results/test_metrics.csv`).
+* **Re-ranking** makes questions more answerable (0.995) and always well-formed, but further from the human wording (−0.035 ROUGE-L, CI [−0.049, −0.020]).
+* **BiLSTM** collapses to repeated tokens with 2.5k–7.5k training questions per language: a from-scratch model needs far more data, which is why a pretrained seq2seq model is used.
+* **Checker** (XLM-R LoRA, 2,042 test pairs): accuracy 0.924, macro-F1 0.924, AUROC 0.978, ECE 0.015.
+* **Bug found and fixed:** at generation time KerasHub did not append `<eos>` to the encoder input as in training, which gave 74 % empty answers. `generator.match_training_encoder` fixes it (now 0.3 %); the numbers before the fix are kept in `results/v2_before_eos_fix/`.
+
+### Study-mode filter (what the demo shows)
+The demo keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific, and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 68 % of questions:
+
+| | share | ROUGE-L | grounded | answer leak |
+|---|---|---|---|---|
+| kept | 0.68 | **0.348** | 1.000 | 0.000 |
+| dropped | 0.32 | 0.244 | 0.845 | 0.184 |
+
+Gain +0.105 ROUGE-L, 95 % CI [0.074, 0.134] (`results/study_filter.json`).
+
+### Human evaluation
+60 blinded items (10 passages per language × template / model), rated 1–3 by three team members; items 1–30 by one rater, items 31–60 by two (`scripts/human_eval.py`).
+
+| | fluency | relevance | answerable |
+|---|---|---|---|
+| Template | 1.43 | 2.02 | 2.32 |
+| Model (raw greedy) | **2.70** | **2.42** | 2.43 |
+| Model, kept by the study filter (23 of 30) | **2.76** | **2.59** | **2.59** |
+| Model, dropped by the filter (7 of 30) | 2.50 | 1.86 | 1.93 |
+
+Model vs template: Mann-Whitney p < 0.001 (fluency), 0.004 (relevance), 0.40 (answerable). Kept vs dropped: p = 0.018 (relevance), 0.019 (answerable), so the automatic filter removes the questions humans dislike (`results/human_eval_vs_filter.json`). Inter-rater agreement (quadratic Cohen's kappa, 30 shared items): fluency 0.55, relevance 0.20, answerable 0.25; this is a small, low-agreement study and is reported as such.
 
 ## How to run
 ### 1. Train and evaluate (free Colab T4, ≈ 1 h)
@@ -70,6 +112,8 @@ set KAGGLE_USERNAME=...  &  set KAGGLE_KEY=...        # once, to download the ga
 python scripts/evaluate_cpu.py --per-lang 20          # re-scores a seeded test subset on CPU
 streamlit run app.py                                  # live demo
 ```
+`python scripts/reevaluate_cpu.py` re-runs the full test evaluation on CPU (several hours) and rewrites `results/`. To run only the demo on a laptop without a Kaggle account, follow [`docs/DEMO_SETUP.md`](docs/DEMO_SETUP.md) (base models shipped as one zip, nothing downloaded).
+
 `KERAS_BACKEND=jax` is the default. Windows has no `tensorflow-text` build, so all text preprocessing runs on KerasHub's pure-Python path (SentencePiece + Grain).
 
 ### 3. Smoke tests (no gated download, CPU, a few minutes)
@@ -83,7 +127,7 @@ set QF_DRY_RUN=1 && jupyter nbconvert --execute notebooks/QuestionForge_Keras.ip
 * **Why T5Gemma 2 instead of T5 / mT5 / AraT5?** One encoder–decoder covers all three languages (Gemma 3 vocabulary and pretraining, 140+ languages), and it is in KerasHub. The vision tower of the released checkpoint is removed (`generator.text_only_model`).
 * **Why not an LLM judge any more?** The previous Qwen-4B planner/editor made the demo far too slow on CPU. A discriminative checker needs one forward pass per question.
 * **Why sample-and-rerank instead of beam search?** KerasHub 0.34's `BeamSampler` does not support T5Gemma 2's encoder–decoder cache. Sampling 4 candidates and keeping the most answerable one also uses the checker directly.
-* **Known limitations:** reference metrics punish valid paraphrases; the checker is trained on gold questions and only approximates human judgement (a blinded human-rating sheet is in `results/`); Arabic has about 1k training questions; Wikipedia text is not school textbooks.
+* **Known limitations:** reference metrics punish valid paraphrases; the checker is trained on gold questions and only approximates human judgement (the human study is small, with low agreement on relevance); Arabic has about 1k training questions; Wikipedia text is not school textbooks.
 
 ## Licenses
 Code: MIT. Data: see the table above. T5Gemma 2 weights: [Gemma Terms of Use](https://ai.google.dev/gemma/terms) (not redistributed; only LoRA deltas are committed). XLM-RoBERTa: MIT.

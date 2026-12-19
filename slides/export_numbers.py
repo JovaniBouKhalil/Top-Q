@@ -10,6 +10,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 R = ROOT / "results"
 
+cpu = json.loads((R / "cpu_reevaluation.json").read_text(encoding="utf-8"))
+SEL = cpu["selected"]
+val = pd.read_csv(R / "validation_metrics.csv")
 test = pd.read_csv(R / "test_metrics.csv")
 SYSTEMS = {
     "template": "Template",
@@ -17,7 +20,7 @@ SYSTEMS = {
     "t5gemma2_multi_r8_greedy": "multi_r8",
     "t5gemma2_multi_r4_greedy": "multi_r4",
     "t5gemma2_en_r8_greedy": "en_r8",
-    "t5gemma2_multi_r8_sample4_rerank": "multi_r8 + rerank",
+    "t5gemma2_multi_r4_sample4_rerank": "multi_r4 + rerank",
 }
 test = test[test.system.isin(SYSTEMS)]
 metrics = {}
@@ -34,6 +37,8 @@ empty = {SYSTEMS[s]: {"question": round(float((g.question.str.strip() == "").mea
 
 boot = pd.read_csv(R / "paired_bootstrap.csv")
 b = boot[(boot.b == "template") & (boot.metric == "rougeL")].iloc[0]
+rr = boot[(boot.b == "t5gemma2_multi_r4_sample4_rerank") & (boot.metric == "rougeL")].iloc[0]
+r48 = boot[(boot.b == "t5gemma2_multi_r8_greedy") & (boot.metric == "rougeL")].iloc[0]
 
 checker = pd.read_csv(R / "checker_metrics.csv", index_col=0)
 probe = pd.read_csv(R / "checker_mars_probe.csv", index_col=0)
@@ -48,6 +53,8 @@ out = {
     "metrics": metrics,
     "empty": empty,
     "vs_template_rougeL": {"diff": float(b.mean_diff), "lo": float(b.ci_low), "hi": float(b.ci_high)},
+    "vs_rerank_rougeL": {"diff": float(rr.mean_diff), "lo": float(rr.ci_low), "hi": float(rr.ci_high)},
+    "vs_r8_rougeL": {"diff": float(r48.mean_diff), "lo": float(r48.ci_low), "hi": float(r48.ci_high)},
     "checker": {lang: {k: float(checker.loc[lang, k]) for k in
                        ["accuracy", "macro_F1", "AUROC", "ECE", "precision", "recall"]}
                 for lang in checker.index},
@@ -57,9 +64,19 @@ out = {
            "empty_question": round(float((v1_main.question.str.strip() == "").mean()), 4),
            "checker_accuracy": float(v1_check.loc["all", "accuracy"]),
            "checker_auroc": float(v1_check.loc["all", "AUROC"])},
-    "lora": {"trainable": int(train.loc["multi_r8", "trainable_params"]),
-             "pct": float(train.loc["multi_r8", "trainable_pct"]),
-             "sec_per_step": float(train.loc["multi_r8", "sec_per_step"])},
+    "lora": {"trainable": int(train.loc[SEL, "trainable_params"]),
+             "pct": float(train.loc[SEL, "trainable_pct"]),
+             "trainable_r8": int(train.loc["multi_r8", "trainable_params"]),
+             "sec_per_step": float(train.loc[SEL, "sec_per_step"])},
+    "selected": SEL,
+    "val_rougeL": {r.system: round(float(r.rougeL), 4) for r in val.itertuples() if r.lang == "all"},
+    "empty_answer_before_fix": cpu["empty_answer_rate_before_fix"].get(f"t5gemma2_{SEL}_greedy"),
+    "empty_answer_after_fix": cpu["empty_answer_rate"].get(f"t5gemma2_{SEL}_greedy"),
+    "study_filter": json.loads((R / "study_filter.json").read_text(encoding="utf-8")),
+    "study_filter_table": pd.read_csv(R / "study_filter.csv").round(4).to_dict("records"),
+    "human": {"summary": pd.read_csv(R / "human_eval_summary.csv", index_col=0).round(2).to_dict("index"),
+              "agreement": json.loads((R / "human_eval_agreement.json").read_text(encoding="utf-8")),
+              "vs_filter": json.loads((R / "human_eval_vs_filter.json").read_text(encoding="utf-8"))},
     "data": [{"lang": r.lang, "dataset": r.dataset.split(" (")[0], "license": r.license,
               "split": r.split, "articles": int(r.articles), "questions": int(r.questions),
               "groups": int(r.sentence_groups)} for r in summary.itertuples()],

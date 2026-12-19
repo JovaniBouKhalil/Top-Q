@@ -12,3 +12,6 @@ artifacts/answerability/*.weights.h5
 
 # course material from the teacher (not redistributed)
 source - files/
+
+.claude/
+artifacts/xlm_roberta_base_multi/

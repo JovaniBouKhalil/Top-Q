@@ -1,0 +1,7 @@
+system,lang,fluency,relevance,answerable
+t5gemma2_multi_r4_greedy,ar,2.6,2.5,2.3
+t5gemma2_multi_r4_greedy,en,2.75,2.5,2.75
+t5gemma2_multi_r4_greedy,fr,2.75,2.25,2.25
+template,ar,1.5,2.05,2.1
+template,en,1.55,2.0,2.6
+template,fr,1.25,2.0,2.25

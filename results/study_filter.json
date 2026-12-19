@@ -1,0 +1,53 @@
+{
+  "system": "t5gemma2_multi_r4_greedy",
+  "kept_share": 0.6755485893416928,
+  "rougeL_kept": 0.3481083233793504,
+  "rougeL_dropped": 0.2435282813502416,
+  "rougeL_gain": 0.10458004202910878,
+  "rougeL_gain_ci": [
+    0.07398674451339388,
+    0.13450266486503165
+  ],
+  "rougeL_by_reason": {
+    "answer from another sentence": {
+      "mean": 0.1406,
+      "size": 10
+    },
+    "answer not in the text": {
+      "mean": 0.2185,
+      "size": 29
+    },
+    "answer too long": {
+      "mean": 0.2651,
+      "size": 7
+    },
+    "checker: not answerable": {
+      "mean": 0.2882,
+      "size": 4
+    },
+    "gives its answer away": {
+      "mean": 0.2908,
+      "size": 26
+    },
+    "kept": {
+      "mean": 0.3481,
+      "size": 431
+    },
+    "no answer": {
+      "mean": 0.1667,
+      "size": 2
+    },
+    "not a question": {
+      "mean": 0.2669,
+      "size": 3
+    },
+    "question about another sentence": {
+      "mean": 0.2444,
+      "size": 121
+    },
+    "too vague": {
+      "mean": 0.2779,
+      "size": 5
+    }
+  }
+}

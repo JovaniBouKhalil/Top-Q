@@ -27,12 +27,22 @@ CLS_LORA_RANK = 16
 _PRE = {}
 
 
+def _preset():
+    """Local copy of the XLM-R preset if there is one (offline demo), else the KerasHub name."""
+    from pathlib import Path
+    for d in (ARTIFACTS / CLS_PRESET,
+              Path.home() / ".cache/kagglehub/models/keras/xlm_roberta/keras" / CLS_PRESET / "3"):
+        if (d / "config.json").exists():
+            return str(d)
+    return CLS_PRESET
+
+
 def get_preprocessor(seq_len=CLS_SEQ_LEN):
     """XLM-R pair packer: <s> question </s></s> window </s>, padded to seq_len."""
     import keras_hub
     if seq_len not in _PRE:
         _PRE[seq_len] = keras_hub.models.XLMRobertaTextClassifierPreprocessor.from_preset(
-            CLS_PRESET, sequence_length=seq_len)
+            _preset(), sequence_length=seq_len)
     return _PRE[seq_len]
 
 
@@ -67,7 +77,7 @@ def build_classifier(seq_len=CLS_SEQ_LEN, lora_rank=CLS_LORA_RANK, lr=CLS_LR, to
         lr = keras.optimizers.schedules.CosineDecay(0.0, decay_steps=total_steps - warm,
                                                     warmup_target=lr, warmup_steps=warm)
     clf = keras_hub.models.XLMRobertaTextClassifier.from_preset(
-        CLS_PRESET, num_classes=2, preprocessor=None, dropout=0.1)
+        _preset(), num_classes=2, preprocessor=None, dropout=0.1)
     if lora_rank:
         clf.backbone.enable_lora(rank=lora_rank)
     clf.compile(optimizer=keras.optimizers.AdamW(lr, weight_decay=0.01),

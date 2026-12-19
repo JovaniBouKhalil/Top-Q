@@ -1,0 +1,24 @@
+{
+  "n_model_items": 30,
+  "n_kept": 23,
+  "kept_mean": {
+    "fluency": 2.76,
+    "relevance": 2.59,
+    "answerable": 2.59
+  },
+  "dropped_mean": {
+    "fluency": 2.5,
+    "relevance": 1.86,
+    "answerable": 1.93
+  },
+  "template_mean": {
+    "fluency": 1.43,
+    "relevance": 2.02,
+    "answerable": 2.32
+  },
+  "p_kept_vs_dropped": {
+    "fluency": 0.8834,
+    "relevance": 0.0181,
+    "answerable": 0.0191
+  }
+}

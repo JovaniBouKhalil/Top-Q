@@ -74,6 +74,12 @@ def text_only_model(preset=GEN_PRESET):
         return debug_model()
     if TEXT_ONLY_DIR.exists():
         return keras_hub.models.T5Gemma2Seq2SeqLM.from_preset(str(TEXT_ONLY_DIR))
+    # Without a Kaggle token, from_preset cannot reach the gated model even when it is
+    # already downloaded, so use the local kagglehub cache directly if it exists.
+    from pathlib import Path
+    cached = (Path.home() / ".cache/kagglehub/models/keras/t5gemma-2/keras" / preset / "2")
+    if (cached / "config.json").exists():
+        preset = str(cached)
     full = keras_hub.models.T5Gemma2Seq2SeqLM.from_preset(preset)
     bb = full.backbone
     cfg = bb.get_config()
@@ -110,6 +116,7 @@ def build(rank=LORA_RANK, lr=GEN_LR, model=None):
     model = model or text_only_model()
     model.preprocessor.encoder_sequence_length = GEN_ENC_LEN
     model.preprocessor.decoder_sequence_length = GEN_DEC_LEN
+    match_training_encoder(model)
     if rank:
         model.backbone.enable_lora(rank=rank)          # freezes W, adds trainable A, B
     model.compile(optimizer=keras.optimizers.AdamW(lr, weight_decay=0.01),
@@ -152,6 +159,48 @@ def save_adapter(model, name):
 FORMAT = "answer_first"   # bump when the target format changes: old adapters are then never reused
 
 
+def match_training_encoder(model):
+    """Make generation see the encoder input exactly as training did.
+
+    KerasHub packs the encoder with ``add_end_value=True`` and truncation to
+    ``encoder_sequence_length`` in training, but ``generate_preprocess`` adds no
+    end token and does not truncate. Without the end token the model skipped
+    the answer segment for ~44 % of test inputs (empty answers), in both the
+    question-first and the answer-first formats. This wraps the preprocessor so
+    every encoder sequence is cut to GEN_ENC_LEN - 1 tokens and ends with <eos>.
+    """
+    import types
+
+    import numpy as np
+    pre = model.preprocessor
+    if getattr(pre, "_qf_eos_patched", False):
+        return model
+    orig = pre.generate_preprocess
+    eos = pre.tokenizer.end_token_id
+
+    def generate_preprocess(self, x, **kw):
+        out = dict(orig(x, **kw))
+        ids = np.asarray(out["encoder_token_ids"])
+        mask = np.asarray(out["encoder_padding_mask"]).astype(bool)
+        lens = np.minimum(mask.sum(1), GEN_ENC_LEN - 1)
+        # pad to a few fixed widths: JAX compiles generate() once per input shape,
+        # so free widths would recompile (seconds) for almost every new passage
+        need = int(lens.max()) + 1
+        width = next(b for b in (64, 128, 192, 256, GEN_ENC_LEN) if b >= need)
+        new_ids = np.zeros((ids.shape[0], width), ids.dtype)
+        new_mask = np.zeros((ids.shape[0], width), bool)
+        for i, n in enumerate(lens):
+            new_ids[i, :n] = ids[i, :n]
+            new_ids[i, n] = eos
+            new_mask[i, :n + 1] = True
+        out["encoder_token_ids"], out["encoder_padding_mask"] = new_ids, new_mask
+        return out
+
+    pre.generate_preprocess = types.MethodType(generate_preprocess, pre)
+    pre._qf_eos_patched = True
+    return model
+
+
 def adapter_exists(name):
     d = ARTIFACTS / "generator"
     marker = d / "FORMAT"
@@ -187,10 +236,27 @@ def generate(model, inputs, batch_size=16, max_length=GEN_DEC_LEN):
     outs = []
     inputs = list(inputs)
     for b in range(0, len(inputs), batch_size):
-        texts = model.generate(inputs[b:b + batch_size], max_length=max_length)
+        chunk = inputs[b:b + batch_size]
+        # pad the batch to a power of two (min 4) for the same reason as the encoder
+        # width: a new batch size means a new JAX compilation
+        size = max(4, 1 << (len(chunk) - 1).bit_length())
+        texts = model.generate(chunk + [chunk[-1]] * (size - len(chunk)), max_length=max_length)
         texts = [texts] if isinstance(texts, str) else texts
-        outs.extend(parse_output(t) for t in texts)
+        outs.extend(parse_output(t) for t in texts[:len(chunk)])
     return outs
+
+
+def generate_candidates(model, inputs, k=4, batch_size=16):
+    """For each input: the greedy (question, answer) followed by ``k`` top-p samples.
+    Used by study mode (qforge.study), which filters and ranks them."""
+    inputs = list(inputs)
+    greedy = generate(model, inputs, batch_size=batch_size)
+    sampled = []
+    if k:
+        set_decoding(model, "top_p")
+        sampled = generate(model, [x for x in inputs for _ in range(k)], batch_size=batch_size)
+        set_decoding(model, "greedy")
+    return [[greedy[i]] + sampled[i * k:(i + 1) * k] for i in range(len(inputs))]
 
 
 def generate_reranked(model, inputs, windows, scorer, k=4, batch_size=16):

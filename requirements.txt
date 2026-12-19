@@ -15,3 +15,6 @@ rouge-score
 matplotlib
 streamlit>=1.40
 kagglehub
+pypdf                    # demo: read a chapter from a PDF
+python-docx              # demo: read a chapter from a Word file
+openpyxl                 # human-evaluation sheets (.xlsx)

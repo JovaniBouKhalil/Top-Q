@@ -1,0 +1,34 @@
+{
+  "selected": "multi_r4",
+  "spearman": {
+    "rougeL": 0.2325386365628724,
+    "grounded": 0.10299349874731778
+  },
+  "empty_answer_rate": {
+    "bilstm_attention": 0.9968652037617555,
+    "t5gemma2_en_r8_greedy": 0.0,
+    "t5gemma2_multi_r4_greedy": 0.003134796238244514,
+    "t5gemma2_multi_r4_sample4_rerank": 0.0,
+    "t5gemma2_multi_r8_greedy": 0.001567398119122257,
+    "template": 0.0
+  },
+  "empty_answer_rate_before_fix": {
+    "bilstm_attention": 0.9968652037617555,
+    "t5gemma2_en_r8_greedy": 0.841692789968652,
+    "t5gemma2_multi_r4_greedy": 0.7366771159874608,
+    "t5gemma2_multi_r8_greedy": 0.445141065830721,
+    "t5gemma2_multi_r8_sample4_rerank": 0.24608150470219436,
+    "template": 0.0
+  },
+  "cpu_sec_per_question": {
+    "multi_r8": 1.5702831373199844,
+    "multi_r4": 1.6058622399655966,
+    "en_r8": 1.8221226318764054,
+    "template": 0.21198191014950551,
+    "bilstm_attention": 0.20480949265829823,
+    "t5gemma2_multi_r8_greedy": 1.707290581401239,
+    "t5gemma2_multi_r4_greedy": 1.724752519571669,
+    "t5gemma2_en_r8_greedy": 1.9378097472146014,
+    "t5gemma2_multi_r4_sample4_rerank": 21.357420740830115
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "n_ratings": 90,
+  "n_items": 60,
+  "raters": [
+    "Matteo",
+    "Ralph",
+    "Ziad"
+  ],
+  "kappa": {
+    "B": {
+      "fluency": 0.553,
+      "relevance": 0.2,
+      "answerable": 0.249
+    }
+  },
+  "mannwhitney_p": {
+    "fluency": 0.0,
+    "relevance": 0.0041,
+    "answerable": 0.4028
+  }
+}
