@@ -96,6 +96,8 @@ from qforge import data, baselines, generator, answerability, metrics, text_util
 from qforge.evaluate import evaluate_system, save, save_json
 
 keras.utils.set_random_seed(C.SEED)
+if DRY:   # tiny random model: never load or overwrite the real adapters
+    generator.ARTIFACTS = C.ARTIFACTS / "_smoke_dry"
 for d in [C.RESULTS, C.FIGURES, C.ARTIFACTS]:
     d.mkdir(parents=True, exist_ok=True)
 print("qforge code: target format =", generator.FORMAT, "| checker file =", answerability.CLS_DIR.name + "/xlmr_v2_trainable.npz")
