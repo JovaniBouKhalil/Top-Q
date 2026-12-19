@@ -66,16 +66,19 @@ def sentence_value(sent):
     score += 0.3 * bool(re.search(r"\d", s))                       # a number
     score += 0.3 * min(len(re.findall(r"(?<!^)(?<![.!?] )\b[A-ZÀ-Ý][a-zà-ÿ]{2,}", s)), 3) / 3   # names
     score -= 0.3 * bool(_PRONOUN_START.search(s))             # depends on the previous sentence
+    if len(re.findall(r"\b\d[\d.,]*\b", s)) >= 3 or re.match(r"^(?:example|exemple|مثال)\b", s, re.I):
+        score -= 0.8                                          # worked example, not a concept to revise
     return score
 
 
-def pick_sentences(text, n, oversample=2.0):
+def pick_sentences(text, n, oversample=2.0, exclude=()):
     """Indices of about ``n * oversample`` sentences: the most valuable ones,
-    spread evenly over the chapter (one block of sentences per pick)."""
+    spread evenly over the chapter (one block of sentences per pick).
+    Sentences in ``exclude`` (already tried) are skipped."""
     spans = split_sentences(text)
     values = [sentence_value(text[s:e]) for s, e in spans]
     want = max(1, int(round(n * oversample)))
-    candidates = [i for i, v in enumerate(values) if v > 0]
+    candidates = [i for i, v in enumerate(values) if v > 0 and i not in exclude]
     if len(candidates) <= want:
         return spans, candidates
     # split the chapter into `want` blocks and take the best sentence of each block
@@ -229,6 +232,9 @@ def reject_reason(question, answer, window, sentence):
         return "gives its answer away"
     if len(answer.split()) > 12:
         return "answer too long"
+    if re.match(r"^\s*(?:chapter|section|figure|table|page|slide|part|chapitre|partie|tableau|الفصل|الشكل|الجدول)\b",
+                answer, re.I):
+        return "answer points to the document"
     if len(content_words(question)) < 2 and not (
             re.match(r"^\s*(?:what (?:is|are)|qu'est-ce qu|que (?:sont|est)|ما (?:هو|هي))\b", question, re.I)
             and len(answer.split()) >= 3):
@@ -280,17 +286,8 @@ def dedupe(items):
     return kept
 
 
-def study_questions(text, n, generate_candidates, checker, tau=0.5):
-    """Full study-mode pipeline.
-
-    ``generate_candidates(inputs) -> list (one per input) of lists of (question, answer)``
-    ``checker(questions, windows) -> list of P(answerable)``
-    Returns (kept items in reading order, every candidate with its verdict).
-    Each item: question, answer, sentence, p_answerable, score, reason, position.
-    """
-    spans, chosen = pick_sentences(text, n)
-    if not chosen:
-        return [], []
+def _judge(text, spans, chosen, generate_candidates, checker, tau):
+    """Generate candidates for the chosen sentences, filter them and score the survivors."""
     inputs = [build_input(text, spans, i) for i in chosen]
     windows = [window_text(x) for x in inputs]
     cands = generate_candidates(inputs)
@@ -314,6 +311,33 @@ def study_questions(text, n, generate_candidates, checker, tau=0.5):
             c["score"] = score_candidate(float(p), c["question"], c["sentence"])
             if c["p_answerable"] < tau:
                 c["reason"] = "checker: not answerable"
+    return flat
+
+
+def study_questions(text, n, generate_candidates, checker, tau=0.5, max_rounds=2):
+    """Full study-mode pipeline.
+
+    ``generate_candidates(inputs) -> list (one per input) of lists of (question, answer)``
+    ``checker(questions, windows) -> list of P(answerable)``
+    If too few questions pass the filters, new sentences are tried (up to
+    ``max_rounds`` rounds), so the student gets the number asked for when the
+    chapter allows it.
+    Returns (kept items in reading order, every candidate with its verdict).
+    Each item: question, answer, sentence, p_answerable, score, reason, position.
+    """
+    flat, tried = [], set()
+    for round_ in range(max_rounds):
+        need = n - len({c["position"] for c in flat if c["reason"] is None})
+        if need <= 0:
+            break
+        spans, chosen = pick_sentences(text, need if round_ else n, oversample=2.0, exclude=tried)
+        if not chosen:
+            break
+        tried.update(chosen)
+        flat += _judge(text, spans, chosen, generate_candidates, checker, tau)
+    if not flat:
+        return [], []
+    ok = [c for c in flat if c.get("p_answerable") is not None]
     good = sorted((c for c in ok if c["reason"] is None), key=lambda c: -c["score"])
     best_per_sentence, used = [], set()
     for c in good:                       # one question per sentence first, for coverage
