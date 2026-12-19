@@ -1,0 +1,17 @@
+{
+  "n_ratings": 20,
+  "n_items": 20,
+  "raters": [
+    "Matteo"
+  ],
+  "mean_pairwise_kappa": {
+    "fluency": null,
+    "relevance": null,
+    "answerable": null
+  },
+  "mannwhitney_p": {
+    "fluency": 0.005,
+    "relevance": 0.1173,
+    "answerable": 0.4809
+  }
+}
