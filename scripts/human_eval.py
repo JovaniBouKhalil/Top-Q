@@ -274,7 +274,97 @@ def summarize_ce():
     print(overall.to_string()); print("kappa:", kap, "p:", pairs)
 
 
+# ---------------------------------------------------------------------------
+# Final check: what the demo shows (study mode + checker + answer check)
+# ---------------------------------------------------------------------------
+OUT_FINAL = C.RESULTS / "human_eval_final"
+VERDICTS = ["yes", "partly", "no"]
+
+
+def make_final(per_passage=2):
+    """One sheet with the questions the final system keeps for the AI / NLP / networking
+    passages and the three demo examples: is each answer right, is the question good?"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from qforge import answer_check, answerability, examples, generator, study
+    sel = json.load(open(C.RESULTS / "cpu_reevaluation.json"))["selected"]
+    model = generator.load_adapter(sel, rank=int(sel.split("_r")[1]), model=generator.text_only_model())
+    generator.set_decoding(model, "greedy")
+    clf = answerability.load()
+    check = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
+    reader = answer_check.AnswerReader().check if answer_check.exists() else None
+    passages = json.load(open(C.ROOT / "data" / "human_eval_ai_passages.json", encoding="utf-8"))
+    passages = [(p["topic"], p["text"]) for p in passages] + [(f"demo · {k}", v) for k, v in examples.EXAMPLES.items()]
+    rows = []
+    for title, text in passages:
+        text = study.text_from_pages([text])
+        kept, _ = study.study_questions(text, per_passage, lambda xs: generator.generate_candidates(model, xs, k=0),
+                                        check, tau=0.5, reader=reader)
+        for c in kept:
+            rows.append(dict(title=title, passage=text.replace("\n", " "), question=c["question"], answer=c["answer"],
+                             sentence=c["sentence"], p_answerable=round(c["p_answerable"], 3),
+                             reader_answer=c.get("reader_answer", "")))
+        print(title, len(kept), flush=True)
+    df = pd.DataFrame(rows)
+    df["item"] = np.arange(1, len(df) + 1)
+    OUT_FINAL.mkdir(parents=True, exist_ok=True)
+    df.to_csv(OUT_FINAL / "key.csv", index=False)
+
+    wb = Workbook(); ws = wb.active; ws.title = "check"
+    head = ["item", "topic", "passage", "question", "answer", "answer correct?", "fluency", "relevance", "comment"]
+    ws.append(head)
+    for r in df.itertuples():
+        ws.append([r.item, r.title, r.passage, r.question, r.answer, None, None, None, None])
+    n = len(df) + 1
+    dv = DataValidation(type="list", formula1='"' + ",".join(VERDICTS) + '"', allow_blank=True)
+    ws.add_data_validation(dv); dv.add(f"F2:F{n}")
+    dv5 = DataValidation(type="whole", operator="between", formula1="1", formula2="5", allow_blank=True,
+                         showErrorMessage=True, error="Enter a whole number from 1 to 5")
+    ws.add_data_validation(dv5); dv5.add(f"G2:H{n}")
+    for col, w in zip("ABCDEFGHI", [6, 22, 80, 45, 25, 15, 10, 10, 30]):
+        ws.column_dimensions[col].width = w
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    for c in ws[1]:
+        c.font = Font(bold=True); c.fill = PatternFill("solid", fgColor="DDEBF0")
+    for col in "FGHI":
+        for c in ws[col][1:]:
+            c.fill = PatternFill("solid", fgColor="FFF6DD")
+    ws.freeze_panes = "D2"
+    g = wb.create_sheet("how to check", 0)
+    g.append([f"{len(df)} questions written by the FINAL system (what the demo shows: study mode + checker + answer check)."])
+    g.append(["For each one, fill the yellow cells of the sheet 'check'. Read the passage first."])
+    g.append([])
+    g.append(["answer correct?", "yes = the passage gives exactly this answer · partly = right but incomplete or too long · "
+                                 "no = wrong answer, or the passage does not answer the question"])
+    for k, v in GUIDE_CE[:2]:
+        g.append([k, v])
+    g.append(["comment", "optional: what is wrong (e.g. 'asks about a detail', 'answer should be X')"])
+    g.column_dimensions["A"].width = 16; g.column_dimensions["B"].width = 130
+    for row in g.iter_rows():
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    wb.save(OUT_FINAL / "QuestionForge_final_check.xlsx")
+    print(len(df), "questions ->", OUT_FINAL / "QuestionForge_final_check.xlsx")
+
+
+def summarize_final(path=None):
+    """Share of right answers and mean scores from the filled final sheet."""
+    f = path or OUT_FINAL / "QuestionForge_final_check.xlsx"
+    d = pd.read_excel(f, sheet_name="check")
+    done = d.dropna(subset=["answer correct?"])
+    out = {"n_checked": int(len(done)),
+           "answer_correct": done["answer correct?"].str.strip().str.lower().value_counts(normalize=True).round(3).to_dict(),
+           "fluency": round(float(done.fluency.mean()), 2), "relevance": round(float(done.relevance.mean()), 2)}
+    (C.RESULTS / "human_eval_final.json").write_text(json.dumps(out, indent=2))
+    print(json.dumps(out, indent=2))
+
+
 if __name__ == "__main__":
-    {"make": make, "summarize": summarize, "make_ce": make_ce, "summarize_ce": summarize_ce}[
+    {"make": make, "summarize": summarize, "make_ce": make_ce, "summarize_ce": summarize_ce,
+     "make_final": make_final, "summarize_final": summarize_final}[
         sys.argv[1] if len(sys.argv) > 1 else "make"]()
 
