@@ -94,37 +94,44 @@ def worksheet_html(rows, with_answers):
 # UI: laid out like a printed revision sheet (type, rules and white space;
 # one ink colour), so the questions are what the eye goes to.
 # ----------------------------------------------------------------------------
-st.set_page_config(page_title="QuestionForge", layout="wide")
+st.set_page_config(page_title="QuestionForge", layout="wide", initial_sidebar_state="expanded")
 st.markdown("""
 <style>
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none;}
-.block-container {padding-top: 2.4rem; max-width: 980px;}
+.stApp {background: #EEF1F4;}
+header[data-testid="stHeader"] {background: transparent;}
+.block-container {max-width: 1000px; background: #FFFFFF; margin-top: 2.2rem; margin-bottom: 3rem;
+                  padding: 2.6rem 3.2rem 3rem; border: 1px solid #E1E5EA; border-radius: 6px;
+                  box-shadow: 0 12px 32px -18px rgba(28,39,51,0.25);}
 h1, h2, h3, .qf-serif {font-family: Georgia, "Times New Roman", serif; font-weight: 400;}
+.qf-over {font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: #1F5C6B; margin-bottom: 6px;}
 .qf-head {display: flex; justify-content: space-between; align-items: baseline;
-          border-bottom: 1px solid #1C2733; padding-bottom: 10px; margin-bottom: 6px;}
+          border-bottom: 2px solid #1C2733; padding-bottom: 12px; margin-bottom: 6px;}
 .qf-head h1, .qf-head h1 * {font-family: Georgia, "Times New Roman", serif !important; font-weight: 400 !important;
-          font-size: 2.2rem; margin: 0; padding: 0; color: #1C2733; letter-spacing: -0.3px;}
+          font-size: 2.7rem; line-height: 1.1; margin: 0; padding: 0; color: #1C2733; letter-spacing: -0.5px;}
 .qf-head > .qf-langs {font-size: 0.8rem; color: #6A737D; letter-spacing: 0.08em; text-transform: uppercase;}
-.qf-lede {color: #4A5560; font-size: 1rem; margin: 10px 0 26px; max-width: 640px;}
+.qf-lede {color: #4A5560; font-size: 1.05rem; line-height: 1.55; margin: 14px 0 30px; max-width: 660px;}
 .qf-label {font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6A737D; margin-bottom: 4px;}
 .qf-meta {font-size: 0.85rem; color: #6A737D; border-top: 1px solid #D9DEE3; border-bottom: 1px solid #D9DEE3;
           padding: 8px 0; margin: 22px 0 8px;}
 .qf-meta b {color: #1C2733; font-weight: 600;}
 ol.qf-list {list-style: none; counter-reset: q; padding: 0; margin: 8px 0 0;}
-ol.qf-list > li {counter-increment: q; position: relative; padding: 16px 0 14px 46px; border-bottom: 1px solid #ECEFF2;}
-ol.qf-list > li::before {content: counter(q) "."; position: absolute; left: 0; top: 15px; width: 34px; text-align: right;
-                         font-family: Georgia, serif; font-size: 1.15rem; color: #8A949E;}
-ol.qf-list > li.rtl {padding: 16px 46px 14px 0; direction: rtl; text-align: right;}
+ol.qf-list > li {counter-increment: q; position: relative; padding: 20px 0 18px 56px; border-bottom: 1px solid #ECEFF2;}
+ol.qf-list > li:last-child {border-bottom: none;}
+ol.qf-list > li::before {content: counter(q, decimal-leading-zero); position: absolute; left: 0; top: 19px; width: 40px;
+                         text-align: right; font-family: Georgia, serif; font-size: 1.25rem; color: #1F5C6B;}
+ol.qf-list > li.rtl {padding: 20px 56px 18px 0; direction: rtl; text-align: right;}
 ol.qf-list > li.rtl .qf-src::before {content: "";}
 ol.qf-list > li.rtl .qf-scores, ol.qf-list > li.rtl summary {direction: ltr; unicode-bidi: isolate;}
 ol.qf-list > li.rtl::before {left: auto; right: 0; text-align: left;}
-.qf-q {font-family: Georgia, "Times New Roman", serif; font-size: 1.18rem; line-height: 1.45; color: #1C2733;}
-.qf-list details {margin-top: 6px;}
+.qf-q {font-family: Georgia, "Times New Roman", serif; font-size: 1.22rem; line-height: 1.5; color: #1C2733;}
+.qf-list details {margin-top: 8px;}
+.qf-list details[open] .qf-reveal {background: #F2F6F7; border-radius: 4px; padding: 10px 14px 10px; margin-top: 8px;}
 .qf-list summary {cursor: pointer; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase;
                   color: #1F5C6B; list-style: none; display: inline-block;}
 .qf-list summary::-webkit-details-marker {display: none;}
 .qf-list details[open] summary {color: #8A949E;}
-.qf-a {font-size: 1rem; font-weight: 600; color: #1C2733; margin: 6px 0 2px;}
+.qf-a {font-size: 1.02rem; font-weight: 600; color: #134B57; margin: 0 0 4px;}
 .qf-src {font-size: 0.88rem; color: #6A737D; margin: 0;}
 .qf-src::before {content: "Source: ";}
 .qf-scores {font-size: 0.75rem; color: #9AA3AC; margin-top: 6px; font-variant-numeric: tabular-nums;}
@@ -139,6 +146,7 @@ section[data-testid="stSidebar"] .qf-method {font-size: 0.82rem; color: #4A5560;
 """, unsafe_allow_html=True)
 
 st.markdown("""
+<div class="qf-over">Automatic question generation for revision</div>
 <div class="qf-head"><h1>QuestionForge</h1><div class="qf-langs">English · Français · العربية</div></div>
 <p class="qf-lede">Paste or upload a chapter. You get short exam questions on its key points, each with
 its answer and the sentence it comes from. The language is detected automatically.</p>
@@ -177,7 +185,7 @@ with right:
     st.markdown('<div class="qf-label">File</div>', unsafe_allow_html=True)
     upload = st.file_uploader("PDF, Word or text file", type=["pdf", "docx", "txt"], label_visibility="collapsed")
     st.markdown('<div class="qf-label" style="margin-top:14px">Example</div>', unsafe_allow_html=True)
-    example = st.selectbox("Example", ["—"] + list(EXAMPLES), label_visibility="collapsed")
+    example = st.selectbox("Example", ["—"] + list(EXAMPLES), index=1, label_visibility="collapsed")
 with left:
     default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
     st.markdown('<div class="qf-label">Text</div>', unsafe_allow_html=True)
@@ -215,11 +223,11 @@ if "kept" in st.session_state:
             agree = "reader finds the same answer" if ra and answers_agree(ra, r["answer"]) else "reader unsure"
             items.append(
                 f"<li{rtl}><div class='qf-q'>{html.escape(r['question'])}</div>"
-                f"<details><summary>Answer</summary>"
+                f"<details><summary>Answer</summary><div class='qf-reveal'>"
                 f"<p class='qf-a'>{html.escape(r['answer'])}</p>"
                 f"<p class='qf-src'>{html.escape(r['sentence'])}</p>"
                 f"<div class='qf-scores'>answerability {r['p_answerable']:.2f} · {agree}</div>"
-                f"</details></li>")
+                f"</div></details></li>")
         st.markdown(f"<ol class='qf-list'>{''.join(items)}</ol>", unsafe_allow_html=True)
     with tab_why:
         df = pd.DataFrame(cands)
