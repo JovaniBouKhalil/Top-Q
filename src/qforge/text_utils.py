@@ -24,7 +24,7 @@ def split_sentences(text):
     spans, start = [], 0
     for m in _BOUNDARY.finditer(text):
         candidate = text[start:m.start()]
-        if _ABBREV.search(candidate) or len(candidate.strip()) < 3:
+        if ("\n" not in m.group() and _ABBREV.search(candidate)) or len(candidate.strip()) < 3:
             continue  # abbreviation or tiny fragment: keep going
         spans.append((start, m.start()))
         start = m.end()

@@ -1,4 +1,4 @@
-lang,answer from another sentence,answer not in the text,answer too long,checker: not answerable,gives its answer away,kept,no answer,not a question,question about another sentence,too vague
-ar,0.0,0.082,0.041,0.0,0.041,0.643,0.01,0.01,0.173,0.0
-en,0.01,0.013,0.0,0.0,0.043,0.787,0.0,0.0,0.14,0.007
-fr,0.029,0.071,0.012,0.017,0.038,0.55,0.004,0.008,0.258,0.012
+lang,answer does not fit the question,answer from another sentence,answer not in the text,answer too long,checker: not answerable,gives its answer away,kept,no answer,not a question,question about another sentence,refers to 'this' without context,too vague
+ar,0.031,0.0,0.082,0.041,0.0,0.041,0.612,0.01,0.01,0.173,0.0,0.0
+en,0.007,0.01,0.013,0.0,0.0,0.043,0.78,0.0,0.0,0.14,0.0,0.007
+fr,0.004,0.029,0.071,0.012,0.017,0.038,0.542,0.004,0.008,0.258,0.004,0.012

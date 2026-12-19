@@ -388,15 +388,19 @@
  "empty_answer_after_fix": 0.003134796238244514,
  "study_filter": {
   "system": "t5gemma2_multi_r4_greedy",
-  "kept_share": 0.6755485893416928,
-  "rougeL_kept": 0.3481083233793504,
-  "rougeL_dropped": 0.2435282813502416,
-  "rougeL_gain": 0.10458004202910878,
+  "kept_share": 0.664576802507837,
+  "rougeL_kept": 0.3501697852919812,
+  "rougeL_dropped": 0.24286473201962616,
+  "rougeL_gain": 0.10730505327235501,
   "rougeL_gain_ci": [
-   0.07398674451339388,
-   0.13450266486503165
+   0.07419238358821181,
+   0.14118534852734815
   ],
   "rougeL_by_reason": {
+   "answer does not fit the question": {
+    "mean": 0.2466,
+    "size": 6
+   },
    "answer from another sentence": {
     "mean": 0.1406,
     "size": 10
@@ -418,8 +422,8 @@
     "size": 26
    },
    "kept": {
-    "mean": 0.3481,
-    "size": 431
+    "mean": 0.3502,
+    "size": 424
    },
    "no answer": {
     "mean": 0.1667,
@@ -433,6 +437,10 @@
     "mean": 0.2444,
     "size": 121
    },
+   "refers to 'this' without context": {
+    "mean": 0.0833,
+    "size": 1
+   },
    "too vague": {
     "mean": 0.2779,
     "size": 5
@@ -443,98 +451,98 @@
   {
    "lang": "all",
    "group": "dropped",
-   "n": 207,
-   "share": 0.3245,
-   "rougeL": 0.2435,
-   "answer_grounded": 0.8454,
-   "well_formed": 0.9758,
-   "answer_leak": 0.1836,
-   "relevance": 0.7079,
-   "p_answerable": 0.8929
+   "n": 214,
+   "share": 0.3354,
+   "rougeL": 0.2429,
+   "answer_grounded": 0.8505,
+   "well_formed": 0.9766,
+   "answer_leak": 0.1776,
+   "relevance": 0.7099,
+   "p_answerable": 0.8953
   },
   {
    "lang": "all",
    "group": "kept",
-   "n": 431,
-   "share": 0.6755,
-   "rougeL": 0.3481,
+   "n": 424,
+   "share": 0.6646,
+   "rougeL": 0.3502,
    "answer_grounded": 1.0,
    "well_formed": 1.0,
    "answer_leak": 0.0,
-   "relevance": 0.849,
-   "p_answerable": 0.9792
+   "relevance": 0.8503,
+   "p_answerable": 0.9793
   },
   {
    "lang": "ar",
    "group": "dropped",
-   "n": 35,
-   "share": 0.3571,
-   "rougeL": 0.2251,
-   "answer_grounded": 0.7143,
-   "well_formed": 0.9429,
-   "answer_leak": 0.2,
-   "relevance": 0.7911,
-   "p_answerable": 0.9422
+   "n": 38,
+   "share": 0.3878,
+   "rougeL": 0.2354,
+   "answer_grounded": 0.7368,
+   "well_formed": 0.9474,
+   "answer_leak": 0.1842,
+   "relevance": 0.7857,
+   "p_answerable": 0.9452
   },
   {
    "lang": "ar",
    "group": "kept",
-   "n": 63,
-   "share": 0.6429,
-   "rougeL": 0.2993,
+   "n": 60,
+   "share": 0.6122,
+   "rougeL": 0.2964,
    "answer_grounded": 1.0,
    "well_formed": 1.0,
    "answer_leak": 0.0,
-   "relevance": 0.8013,
-   "p_answerable": 0.9847
+   "relevance": 0.8053,
+   "p_answerable": 0.985
   },
   {
    "lang": "en",
    "group": "dropped",
-   "n": 64,
-   "share": 0.2133,
-   "rougeL": 0.2981,
-   "answer_grounded": 0.9375,
+   "n": 66,
+   "share": 0.22,
+   "rougeL": 0.2953,
+   "answer_grounded": 0.9394,
    "well_formed": 1.0,
-   "answer_leak": 0.2188,
-   "relevance": 0.7363,
-   "p_answerable": 0.9527
+   "answer_leak": 0.2121,
+   "relevance": 0.74,
+   "p_answerable": 0.9539
   },
   {
    "lang": "en",
    "group": "kept",
-   "n": 236,
-   "share": 0.7867,
-   "rougeL": 0.4045,
+   "n": 234,
+   "share": 0.78,
+   "rougeL": 0.4062,
    "answer_grounded": 1.0,
    "well_formed": 1.0,
    "answer_leak": 0.0,
    "relevance": 0.8666,
-   "p_answerable": 0.987
+   "p_answerable": 0.9869
   },
   {
    "lang": "fr",
    "group": "dropped",
-   "n": 108,
-   "share": 0.45,
-   "rougeL": 0.2172,
-   "answer_grounded": 0.8333,
-   "well_formed": 0.9722,
-   "answer_leak": 0.1574,
-   "relevance": 0.6641,
-   "p_answerable": 0.8414
+   "n": 110,
+   "share": 0.4583,
+   "rougeL": 0.214,
+   "answer_grounded": 0.8364,
+   "well_formed": 0.9727,
+   "answer_leak": 0.1545,
+   "relevance": 0.6657,
+   "p_answerable": 0.843
   },
   {
    "lang": "fr",
    "group": "kept",
-   "n": 132,
-   "share": 0.55,
-   "rougeL": 0.2706,
+   "n": 130,
+   "share": 0.5417,
+   "rougeL": 0.2742,
    "answer_grounded": 1.0,
    "well_formed": 1.0,
    "answer_leak": 0.0,
-   "relevance": 0.8404,
-   "p_answerable": 0.9625
+   "relevance": 0.8418,
+   "p_answerable": 0.9631
   }
  ],
  "human": {

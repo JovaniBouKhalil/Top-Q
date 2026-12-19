@@ -80,20 +80,17 @@ def load_checker():
 
 
 def read_upload(f):
+    """Uploaded file -> clean sentences, one per line (see study.text_from_pages)."""
     name = f.name.lower()
     if name.endswith(".pdf"):
         from pypdf import PdfReader
-        return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(f.read())).pages)
-    if name.endswith(".docx"):
+        pages = [p.extract_text() or "" for p in PdfReader(io.BytesIO(f.read())).pages]
+    elif name.endswith(".docx"):
         import docx
-        return "\n".join(p.text for p in docx.Document(io.BytesIO(f.read())).paragraphs)
-    return f.read().decode("utf-8", errors="ignore")
-
-
-def clean_text(t):
-    t = re.sub(r"-\n(?=\w)", "", t)            # words cut at line ends in PDFs
-    t = re.sub(r"\s*\n\s*", " ", t)
-    return re.sub(r"\s{2,}", " ", t).strip()
+        pages = ["\n".join(p.text for p in docx.Document(io.BytesIO(f.read())).paragraphs)]
+    else:
+        pages = [f.read().decode("utf-8", errors="ignore")]
+    return study.text_from_pages(pages)
 
 
 def worksheet_html(rows, with_answers):
@@ -139,7 +136,7 @@ with st.sidebar:
 model, checker = load_generator(adapter), load_checker()   # warm before the first click
 
 upload = st.file_uploader("Drop your chapter (.pdf, .docx, .txt)", type=["pdf", "docx", "txt"])
-default = clean_text(read_upload(upload)) if upload is not None else EXAMPLES.get(example, "")
+default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
 text = st.text_area("...or paste it here", value=default, height=200)
 
 if st.button("Make my revision questions", type="primary") and text.strip():
@@ -149,7 +146,7 @@ if st.button("Make my revision questions", type="primary") and text.strip():
     k = 2 if quality else 0
     with st.spinner("Picking the key sentences and writing questions..."):
         kept, cands = study.study_questions(
-            text, n_q, lambda xs: generator.generate_candidates(model, xs, k=k), checker, tau=tau)
+            study.text_from_pages([text]), n_q, lambda xs: generator.generate_candidates(model, xs, k=k), checker, tau=tau)
     st.session_state.update(kept=kept, cands=cands, lang=lang, dt=time.time() - t0,
                             n_sent=len(text_utils.split_sentences(text)))
 

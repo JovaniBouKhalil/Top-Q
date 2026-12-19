@@ -73,11 +73,11 @@ Rule-based: more than 30 % Arabic-script letters → Arabic; otherwise count Fre
 **How does study mode choose questions?**
 1. It scores each sentence for study value: definitions, causes, dates, numbers and names score high; filler such as "In this chapter…" or "See Figure 2" is skipped. It spreads the picks over the chapter.
 2. It generates one question per picked sentence (or 3 in best-quality mode).
-3. It rejects a question if: there is no answer, it is not a question, the answer is not in the text, the answer comes from another sentence, the question is about another sentence, it gives its answer away, the answer is too long, it is too vague, or the checker's P < 0.5.
+3. It rejects a question if: there is no answer, it is not a question, the answer is not in the text, the answer comes from another sentence, the question is about another sentence, it gives its answer away, the answer is too long or too short, it is too vague or says "this X" without context, the answer is the wrong type (not a number for "how many", not a date for "when"), or the checker's P < 0.5. Before that, PDFs made of slides are cleaned: page numbers, banners, repeated footers, headings and table rows are removed.
 4. It removes duplicates (the same answer, or 60 % shared words).
 
 **Does the filter help?**
-On the test set, kept questions have ROUGE-L 0.348 vs 0.244 for dropped ones, and 100 % grounded answers (`results/study_filter.csv`).
+On the test set, kept questions have ROUGE-L 0.350 vs 0.243 for dropped ones, and 100 % grounded answers (`results/study_filter.csv`).
 
 **How fast is it?**
 A 6-question chapter takes about 8 to 18 s on a laptop CPU in fast mode. The model is warmed up at start-up. Inputs are padded to a few fixed lengths so JAX does not recompile for every new passage.

@@ -53,6 +53,10 @@ def sentence_value(sent):
     n = len(words)
     if n < 6 or n > 60 or s.endswith(("?", "\u061F", ":")) or _FILLER.search(s):
         return 0.0
+    if re.match(r"^(?:why|how|where|what|when|which|pourquoi|comment|où|quand|quel(?:le)?s?|لماذا|كيف|أين|متى|ما)\b", s, re.I):
+        return 0.0                                            # roadmap heading phrased as a question
+    if sum(bool(re.fullmatch(r"[^\W\d_][^\W\d_'’-]*[.,;:!?]?", w)) for w in words) < 0.7 * n:
+        return 0.0                                            # table row, formula or code
     low = s.lower()
     score = min(n, 25) / 25                                   # enough content
     score += 0.8 * any(re.search(p, low) for p in _CUES["definition"])
@@ -117,6 +121,98 @@ def about_sentence(question, answer, sentence):
     return sum(_match(w, s) for w in q) / len(q)
 
 
+# ---------------------------------------------------------------------------
+# Turning PDF / Word pages into clean sentences
+# ---------------------------------------------------------------------------
+# Lecture PDFs are often slides: page numbers, letter-spaced headers ("P A R T 1"),
+# a footer repeated on every page, headings and bullets without full stops. Joined
+# as they are, they produce "sentences" such as "7 What a cache is Chapter 5 · The
+# memory hierarchy 11 Cache was the name ...", and the generator asks nonsense.
+_SPACED = re.compile(r"(?:(?<![^\s.])\S {1,3}){3,}\S(?!\S)")
+_BULLET = re.compile(r"^\s*(?:[•▪◦●○■□➢►\-–—*]|\d+[.)])\s+")
+_END = re.compile(r"[.!?؟:;…]$")
+
+
+def _footer_key(line):
+    return re.sub(r"[\d\s·|•\-–]+", " ", line).strip().lower()
+
+
+def text_from_pages(pages):
+    """Clean page texts (one string per page) into plain sentences that end with a full stop.
+
+    Drops page numbers, letter-spaced banners, lines repeated on many pages
+    (headers / footers) and short headings; joins lines a PDF wrapped in the
+    middle of a sentence; turns each bullet into its own sentence.
+    """
+    pages = [p or "" for p in pages]
+    keys = {}
+    for p in pages:
+        for k in {_footer_key(l) for l in p.splitlines() if l.strip()}:
+            keys[k] = keys.get(k, 0) + 1
+    repeated = {k for k, c in keys.items() if k and len(pages) >= 3 and c >= max(3, 0.3 * len(pages))}
+    units = []
+    for p in pages:
+        cur = ""
+        for raw in p.splitlines():
+            line = _SPACED.sub("\n", raw)
+            for part in line.split("\n"):
+                part = part.strip()
+                if not part or re.fullmatch(r"[\d\s.·|/–-]+", part) or _footer_key(part) in repeated:
+                    if cur:
+                        units.append(cur); cur = ""
+                    continue
+                bullet = bool(_BULLET.match(part))
+                part = _BULLET.sub("", part)
+                wrapped = (cur and not bullet and not _END.search(cur)
+                           and (part[:1].islower() or cur.endswith((",", "-", "(", "—"))))
+                if wrapped:
+                    cur = re.sub(r"-$", "", cur) + ("" if cur.endswith("-") else " ") + part
+                else:
+                    if cur:
+                        units.append(cur)
+                    cur = part
+        if cur:
+            units.append(cur)
+    out = []
+    for u in units:
+        u = re.sub(r"^\d+\s+(?=[^\W\d_])", "", re.sub(r"\s+", " ", u)).strip()
+        if len(u.split()) < 6 and not _END.search(u):
+            continue                                   # heading or label, not a sentence
+        if not _END.search(u):
+            u += "."
+        out.append(u)
+    return "\n".join(out)
+
+# "What is the name of this cache structure?" cannot be revised from the question alone.
+_DEICTIC = re.compile(r"\b(?:this|these|those)\s+(?!is\b|are\b|was\b|were\b)\w+|"
+                      r"\b(?:cet|cette|ces)\s+\w+|\bce\s+(?!qui\b|que\b|qu|dont\b)\w+|"
+                      r"\b(?:هذا|هذه|هؤلاء)\b", re.I)
+_NUMBER_Q = re.compile(r"\b(?:how (?:many|much|long|big|large|old|far)|what (?:is|was|are) the "
+                       r"(?:value|size|number|amount|percentage|rate|cost)|combien|quelle est la "
+                       r"(?:valeur|taille)|quel est le (?:nombre|taux)|in what year|en quelle année)\b|كم", re.I)
+_WHEN_Q = re.compile(r"^\s*(?:when|quand|متى)\b|\b(?:what year|quelle année|في أي عام)", re.I)
+_NUM_WORDS = re.compile(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|"
+                        r"\w+teen|\w+ty|eleven|twelve|million|billion|half|double|twice|un|une|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|deux|trois|quatre|cinq|six|sept|huit|"
+                        r"neuf|dix|cent|mille|moitié)\b|واحد|اثن|ثلاث|أربع|خمس|ست|سبع|ثمان|تسع|عشر|مئ|ألف|مليون", re.I)
+_TIME_WORDS = re.compile(r"\d|\b(?:century|siècle|january|february|march|april|may|june|july|august|"
+                         r"september|october|november|december|janvier|février|mars|avril|mai|juin|"
+                         r"juillet|août|septembre|octobre|novembre|décembre|before|after|during|when|"
+                         r"avant|après|pendant|lorsque)\b|قرن|عام|سنة|قبل|بعد|خلال", re.I)
+
+
+_WHAT_HAPPENS = re.compile(r"\b(?:what happens|what does .* do|que se passe|que fait|ماذا يحدث)\b", re.I)
+
+
+def answer_fits(question, answer):
+    """The answer must be of the kind the question asks for: a number for "how many",
+    a date or time for "when"."""
+    if _WHEN_Q.search(question):
+        return bool(_TIME_WORDS.search(answer))
+    if _NUMBER_Q.search(question):
+        return bool(_NUM_WORDS.search(answer))
+    return True
+
+
 def reject_reason(question, answer, window, sentence):
     """Why a candidate is not good enough for a student, or None if it is fine."""
     if not answer.strip():
@@ -133,10 +229,20 @@ def reject_reason(question, answer, window, sentence):
         return "gives its answer away"
     if len(answer.split()) > 12:
         return "answer too long"
-    if len(content_words(question)) < 2:
+    if len(content_words(question)) < 2 and not (
+            re.match(r"^\s*(?:what (?:is|are)|qu'est-ce qu|que (?:sont|est)|ما (?:هو|هي))\b", question, re.I)
+            and len(answer.split()) >= 3):
         return "too vague"
     if normalize(answer) in {"it", "they", "this", "il", "elle", "هو", "هي"}:
         return "answer is a pronoun"
+    if len(answer.strip()) < 2 and not answer.strip().isdigit():
+        return "answer too short"
+    if _WHAT_HAPPENS.search(question) and len(answer.split()) < 3:
+        return "answer does not fit the question"
+    if _DEICTIC.search(question):
+        return "refers to 'this' without context"
+    if not answer_fits(question, answer):
+        return "answer does not fit the question"
     return None
 
 

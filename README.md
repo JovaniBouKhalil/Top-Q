@@ -77,14 +77,14 @@ Test set: 638 sentence groups (EN 300, FR 240, AR 98), used once. `multi_r4` was
 * **Bug found and fixed:** at generation time KerasHub did not append `<eos>` to the encoder input as in training, which gave 74 % empty answers. `generator.match_training_encoder` fixes it (now 0.3 %); the numbers before the fix are kept in `results/v2_before_eos_fix/`.
 
 ### Study-mode filter (what the demo shows)
-The demo keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific, and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 68 % of questions:
+Uploaded PDFs and Word files are first cleaned (`study.text_from_pages`: page numbers, letter-spaced banners, repeated headers and footers, headings and table rows are removed, bullets become sentences). The demo then keeps a question only if its answer is in its own sentence, it does not give its answer away, it is specific (no "this structure" without context), the answer has the right type (a number for "how many", a date for "when"), and the checker accepts it (`src/qforge/study.py`). On the test set it keeps 66 % of questions:
 
 | | share | ROUGE-L | grounded | answer leak |
 |---|---|---|---|---|
-| kept | 0.68 | **0.348** | 1.000 | 0.000 |
-| dropped | 0.32 | 0.244 | 0.845 | 0.184 |
+| kept | 0.66 | **0.350** | 1.000 | 0.000 |
+| dropped | 0.34 | 0.243 | 0.851 | 0.178 |
 
-Gain +0.105 ROUGE-L, 95 % CI [0.074, 0.134] (`results/study_filter.json`).
+Gain +0.107 ROUGE-L, 95 % CI [0.074, 0.141] (`results/study_filter.json`).
 
 ### Human evaluation
 60 blinded items (10 passages per language × template / model), rated 1–3 by three team members; items 1–30 by one rater, items 31–60 by two (`scripts/human_eval.py`).

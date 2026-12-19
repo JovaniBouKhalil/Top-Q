@@ -1,14 +1,18 @@
 {
   "system": "t5gemma2_multi_r4_greedy",
-  "kept_share": 0.6755485893416928,
-  "rougeL_kept": 0.3481083233793504,
-  "rougeL_dropped": 0.2435282813502416,
-  "rougeL_gain": 0.10458004202910878,
+  "kept_share": 0.664576802507837,
+  "rougeL_kept": 0.3501697852919812,
+  "rougeL_dropped": 0.24286473201962616,
+  "rougeL_gain": 0.10730505327235501,
   "rougeL_gain_ci": [
-    0.07398674451339388,
-    0.13450266486503165
+    0.07419238358821181,
+    0.14118534852734815
   ],
   "rougeL_by_reason": {
+    "answer does not fit the question": {
+      "mean": 0.2466,
+      "size": 6
+    },
     "answer from another sentence": {
       "mean": 0.1406,
       "size": 10
@@ -30,8 +34,8 @@
       "size": 26
     },
     "kept": {
-      "mean": 0.3481,
-      "size": 431
+      "mean": 0.3502,
+      "size": 424
     },
     "no answer": {
       "mean": 0.1667,
@@ -44,6 +48,10 @@
     "question about another sentence": {
       "mean": 0.2444,
       "size": 121
+    },
+    "refers to 'this' without context": {
+      "mean": 0.0833,
+      "size": 1
     },
     "too vague": {
       "mean": 0.2779,

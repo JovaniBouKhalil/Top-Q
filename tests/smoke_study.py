@@ -62,4 +62,22 @@ assert len({k["answer"].lower() for k in kept}) == len(kept)        # no duplica
 assert all(k["reason"] == "kept" for k in kept)
 assert any(c["reason"] == "no answer" for c in allc)
 assert [k["position"] for k in kept] == sorted(k["position"] for k in kept)
+
+# --- slide-style PDF pages are cleaned into sentences
+slide = ("P A R T  1  ·  W H Y  I T  W O R K S\nThe principle of locality\nChapter 5 · The memory hierarchy {n}\n"
+         "The principle of locality states that programs access a small portion of their \naddress space at any time.\n"
+         "• Most programs contain loops, so the same data is accessed repeatedly\n{n}")
+others = [f"Topic {w} is explained on this page with an example.\nChapter 5 · The memory hierarchy {i}\n{i}"
+          for i, w in zip(range(3, 7), ["alpha", "beta", "gamma", "delta"])]
+clean = study.text_from_pages([slide.format(n=2)] + others)
+lines = clean.splitlines()
+assert "The principle of locality states that programs access a small portion of their address space at any time." in lines
+assert "Most programs contain loops, so the same data is accessed repeatedly." in lines
+assert not any("Chapter 5" in l or "P A R T" in l or l == "The principle of locality." for l in lines), lines
+assert study.sentence_value("22 10110 miss (10110 mod 8) = 110 and more.") == 0      # table row
+assert study.reject_reason("What is the name of this cache structure?", "direct mapped",
+                           "This cache structure is called direct mapped.", "This cache structure is called direct mapped.")
+assert study.reject_reason("How many bytes does a miss bring in?", "useful",
+                           "One miss brings in sixteen useful bytes.", "One miss brings in sixteen useful bytes.")
+assert study.answer_fits("How many bytes does a miss bring in?", "sixteen")
 print("smoke_study OK")
