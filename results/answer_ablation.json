@@ -1,0 +1,50 @@
+{
+  "n": 300,
+  "min_drop": 0.1,
+  "auroc_drop": 0.46501666666666663,
+  "mean_p_full": 0.8716249465942383,
+  "mean_p_gold_removed": 0.8273110389709473,
+  "mean_p_wrong_removed": 0.836385190486908,
+  "wrong_caught": 0.9133333333333333,
+  "right_rejected": 0.8866666666666667,
+  "by_lang": {
+    "en": {
+      "n": 100,
+      "auroc_drop": 0.3798,
+      "wrong_caught": 0.94,
+      "right_rejected": 0.98
+    },
+    "fr": {
+      "n": 100,
+      "auroc_drop": 0.4212,
+      "wrong_caught": 0.87,
+      "right_rejected": 0.9
+    },
+    "ar": {
+      "n": 100,
+      "auroc_drop": 0.5865,
+      "wrong_caught": 0.93,
+      "right_rejected": 0.78
+    }
+  },
+  "at_0.05": {
+    "wrong_caught": 0.8733333333333333,
+    "right_rejected": 0.8466666666666667
+  },
+  "at_0.1": {
+    "wrong_caught": 0.9133333333333333,
+    "right_rejected": 0.8866666666666667
+  },
+  "at_0.15": {
+    "wrong_caught": 0.93,
+    "right_rejected": 0.9166666666666666
+  },
+  "at_0.2": {
+    "wrong_caught": 0.9366666666666666,
+    "right_rejected": 0.9366666666666666
+  },
+  "at_0.3": {
+    "wrong_caught": 0.96,
+    "right_rejected": 0.9433333333333334
+  }
+}

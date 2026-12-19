@@ -50,10 +50,15 @@ def load_generator(adapter):
 @st.cache_resource(show_spinner="Loading the XLM-R answerability checker...")
 def load_checker():
     from qforge import answerability
+    from qforge import answer_check
     clf = answerability.load()
     check = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
     check(["What is it?"], ["It is a test."])
-    return check
+    # answer check: an XLM-R reader that finds the answer in the passage
+    reader = answer_check.AnswerReader().check if answer_check.exists() else None
+    if reader:
+        reader(["What is it?"], ["It is a test."], ["a test"])
+    return check, reader
 
 
 def read_upload(f):
@@ -110,7 +115,7 @@ with st.sidebar:
     adapter = st.selectbox("Generator adapter", adapters, index=adapters.index(default_adapter))
     example = st.selectbox("Load an example chapter", ["—"] + list(EXAMPLES))
 
-model, checker = load_generator(adapter), load_checker()   # warm before the first click
+model, (checker, reader) = load_generator(adapter), load_checker()   # warm before the first click
 
 upload = st.file_uploader("Drop your chapter (.pdf, .docx, .txt)", type=["pdf", "docx", "txt"])
 default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
@@ -123,7 +128,7 @@ if st.button("Make my revision questions", type="primary") and text.strip():
     k = 2 if quality else 0
     with st.spinner("Picking the key sentences and writing questions..."):
         kept, cands = study.study_questions(
-            study.text_from_pages([text]), n_q, lambda xs: generator.generate_candidates(model, xs, k=k), checker, tau=tau)
+            study.text_from_pages([text]), n_q, lambda xs: generator.generate_candidates(model, xs, k=k), checker, tau=tau, reader=reader)
     st.session_state.update(kept=kept, cands=cands, lang=lang, dt=time.time() - t0,
                             n_sent=len(text_utils.split_sentences(text)))
 

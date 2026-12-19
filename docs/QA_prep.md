@@ -70,6 +70,12 @@ A second round on AI / NLP / networking passages (20 items, 1–5 scale, two rat
 **Doesn't it just copy the sentence and put "what" in front?**
 That is what the template baseline does: its questions copy 24 words in a row on average and are 30 words long. Our model's questions are 9 words long (humans: 9.5), copy at most about 4 words in a row (humans: 2.3), and 31 % of their content words are not in the sentence (humans: 53 %). So it rephrases, but less than a human (`results/copying.csv`).
 
+**Your raters said some answers were wrong. What did you do?**
+The checker only judges whether the passage is about the question, so it cannot notice a wrong answer (deleting the answer from the passage barely changes its score, AUROC 0.47). We fine-tuned a second XLM-R with LoRA as an extractive reader on our training questions and drop a question when the reader confidently finds a different answer (round-trip consistency, Alberti et al. 2019). Test: reader F1 0.63; at the threshold chosen on validation it catches 42 % of wrong answers and rejects 3.4 % of right ones. It catches the "main protocol on the Internet → routing packets" question that both raters marked down (it reads "IP").
+
+**Why a second model and not the checker?**
+A small head on the checker's frozen encoder read answers too poorly (F1 0.28): the checker's encoder was tuned for a yes/no decision, not to point at words. Fine-tuning with LoRA saves only 14 MB; the base model is the same XLM-R preset, already downloaded.
+
 ## Demo / study mode
 
 **How is the language detected?**

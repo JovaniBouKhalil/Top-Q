@@ -73,6 +73,8 @@ model = generator.load_adapter(SELECTED, rank=int(SELECTED.split("_r")[1]), mode
 generator.set_decoding(model, "greedy")
 clf = answerability.load()
 checker = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
+from qforge import answer_check
+reader = answer_check.AnswerReader().check if answer_check.exists() else None   # answer-check reader
 print(f"loaded {SELECTED} + XLM-R checker in {time.time() - t0:.0f} s")
 """)
 
@@ -86,7 +88,7 @@ def revise(chapter, n=6, show_rejected=False):
     text = study.text_from_pages([chapter])
     t0 = time.time()
     kept, cands = study.study_questions(text, n, lambda xs: generator.generate_candidates(model, xs, k=0),
-                                        checker, tau=0.5)
+                                        checker, tau=0.5, reader=reader)
     print(f"Detected language: {LANG[text_utils.detect_language(text)]} · {len(kept)} questions kept "
           f"out of {len(cands)} candidates · {time.time() - t0:.1f} s\n")
     for i, c in enumerate(kept, 1):

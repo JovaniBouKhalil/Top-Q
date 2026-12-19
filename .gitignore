@@ -15,3 +15,4 @@ source - files/
 
 .claude/
 artifacts/xlm_roberta_base_multi/
+artifacts/answer_cache/

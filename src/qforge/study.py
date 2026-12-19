@@ -71,12 +71,47 @@ def sentence_value(sent):
     return score
 
 
-def pick_sentences(text, n, oversample=2.0, exclude=()):
+def _stem(word):
+    """Crude stem shared by EN / FR / AR: drop the Arabic article, keep 6 letters
+    ("network", "networks", "networking" -> "networ")."""
+    return re.sub(r"^(?:وال|بال|لل|ال)(?=\w{3})", "", word)[:6]
+
+
+def key_terms(text):
+    """Chapter key terms: stem -> number of sentences it appears in.
+    A word repeated across the chapter is what the chapter is about; a word
+    seen once is usually a detail."""
+    df = {}
+    for s, e in split_sentences(text):
+        for st in {_stem(w) for w in content_words(text[s:e]) if len(w) >= 4 or not w.isascii()}:
+            df[st] = df.get(st, 0) + 1
+    return df
+
+
+def keyness(passage, keys):
+    """0..1: how much of ``passage`` is made of chapter key terms
+    (a stem counts fully when it appears in 4+ sentences)."""
+    stems = [_stem(w) for w in content_words(passage) if len(w) >= 4 or not w.isascii()]
+    if not stems or not keys:
+        return 0.0
+    return sum(min(keys.get(st, 1) - 1, 3) / 3 for st in stems) / len(stems)
+
+
+def answer_keyness(answer, keys):
+    """0..1: is the answer a key term of the chapter (its best word)?"""
+    stems = [_stem(w) for w in content_words(answer) if len(w) >= 4 or not w.isascii()]
+    return max((min(keys.get(st, 1) - 1, 3) / 3 for st in stems), default=0.0)
+
+
+def pick_sentences(text, n, oversample=2.0, exclude=(), keys=None):
     """Indices of about ``n * oversample`` sentences: the most valuable ones,
     spread evenly over the chapter (one block of sentences per pick).
+    Sentences built on the chapter's key terms are preferred over details.
     Sentences in ``exclude`` (already tried) are skipped."""
     spans = split_sentences(text)
+    keys = key_terms(text) if keys is None else keys
     values = [sentence_value(text[s:e]) for s, e in spans]
+    values = [v + 0.6 * keyness(text[s:e], keys) if v > 0 else v for v, (s, e) in zip(values, spans)]
     want = max(1, int(round(n * oversample)))
     candidates = [i for i, v in enumerate(values) if v > 0 and i not in exclude]
     if len(candidates) <= want:
@@ -206,6 +241,12 @@ _TIME_WORDS = re.compile(r"\d|\b(?:century|siècle|january|february|march|april|
 _WHAT_HAPPENS = re.compile(r"\b(?:what happens|what does .* do|que se passe|que fait|ماذا يحدث)\b", re.I)
 
 
+# answers that are a linking word, not a fact ("How do we ...?" -> "first")
+_FILLER_ANSWERS = {"first", "then", "also", "only", "always", "never", "often", "usually", "finally",
+                   "however", "therefore", "d'abord", "ensuite", "aussi", "seulement", "toujours", "jamais",
+                   "souvent", "enfin", "donc", "ثم", "أيضا", "فقط", "دائما"}
+
+
 def answer_fits(question, answer):
     """The answer must be of the kind the question asks for: a number for "how many",
     a date or time for "when"."""
@@ -244,6 +285,8 @@ def reject_reason(question, answer, window, sentence):
         return "answer is a pronoun"
     if len(answer.strip()) < 2 and not answer.strip().isdigit():
         return "answer too short"
+    if normalize(answer) in _FILLER_ANSWERS:
+        return "answer is a filler word"
     if _WHAT_HAPPENS.search(question) and len(answer.split()) < 3:
         return "answer does not fit the question"
     if _DEICTIC.search(question):
@@ -253,10 +296,11 @@ def reject_reason(question, answer, window, sentence):
     return None
 
 
-def score_candidate(p_answerable, question, sentence):
+def score_candidate(p_answerable, question, sentence, answer_key=0.0):
     """Higher is better. The checker decides most; small bonus for a question that
-    rephrases the sentence instead of copying it, and for a short answer."""
-    return p_answerable + 0.2 * (1 - _copy_ratio(question, sentence))
+    rephrases the sentence instead of copying it, and for an answer that is a key
+    term of the chapter (asks about a main idea, not a detail)."""
+    return p_answerable + 0.2 * (1 - _copy_ratio(question, sentence)) + 0.2 * answer_key
 
 
 def _similar(a, b):
@@ -287,8 +331,11 @@ def dedupe(items):
     return kept
 
 
-def _judge(text, spans, chosen, generate_candidates, checker, tau):
-    """Generate candidates for the chosen sentences, filter them and score the survivors."""
+def _judge(text, spans, chosen, generate_candidates, checker, tau, keys=None, reader=None):
+    """Generate candidates for the chosen sentences, filter them and score the survivors.
+    ``reader(questions, windows, answers) -> [(span read, reject)]``
+    (answer_check.AnswerReader.check), if given, rejects a question that the passage
+    confidently answers with something else than the answer shown."""
     inputs = [build_input(text, spans, i) for i in chosen]
     windows = [window_text(x) for x in inputs]
     cands = generate_candidates(inputs)
@@ -309,13 +356,23 @@ def _judge(text, spans, chosen, generate_candidates, checker, tau):
         probs = checker([c["question"] for c in ok], [c["window"] for c in ok])
         for c, p in zip(ok, probs):
             c["p_answerable"] = float(p)
-            c["score"] = score_candidate(float(p), c["question"], c["sentence"])
+            c["score"] = score_candidate(float(p), c["question"], c["sentence"],
+                                         answer_keyness(c["answer"], keys or {}))
             if c["p_answerable"] < tau:
                 c["reason"] = "checker: not answerable"
+    if reader is not None:
+        live = [c for c in ok if c["reason"] is None]
+        if live:
+            checks = reader([c["question"] for c in live], [c["window"] for c in live],
+                            [c["answer"] for c in live])
+            for c, (found, reject) in zip(live, checks):
+                c["reader_answer"] = found
+                if reject:
+                    c["reason"] = "the passage answers it with something else"
     return flat
 
 
-def study_questions(text, n, generate_candidates, checker, tau=0.5, max_rounds=2):
+def study_questions(text, n, generate_candidates, checker, tau=0.5, max_rounds=2, reader=None):
     """Full study-mode pipeline.
 
     ``generate_candidates(inputs) -> list (one per input) of lists of (question, answer)``
@@ -327,15 +384,16 @@ def study_questions(text, n, generate_candidates, checker, tau=0.5, max_rounds=2
     Each item: question, answer, sentence, p_answerable, score, reason, position.
     """
     flat, tried = [], set()
+    keys = key_terms(text)
     for round_ in range(max_rounds):
         need = n - len({c["position"] for c in flat if c["reason"] is None})
         if need <= 0:
             break
-        spans, chosen = pick_sentences(text, need if round_ else n, oversample=2.0, exclude=tried)
+        spans, chosen = pick_sentences(text, need if round_ else n, oversample=2.0, exclude=tried, keys=keys)
         if not chosen:
             break
         tried.update(chosen)
-        flat += _judge(text, spans, chosen, generate_candidates, checker, tau)
+        flat += _judge(text, spans, chosen, generate_candidates, checker, tau, keys, reader)
     if not flat:
         return [], []
     ok = [c for c in flat if c.get("p_answerable") is not None]

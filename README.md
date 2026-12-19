@@ -26,12 +26,14 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `src/qforge/answerability.py` | XLM-R (LoRA) pair classifier |
 | `src/qforge/metrics.py` | BLEU, chrF++, ROUGE-L (multi-reference, Unicode-safe), relevance, grounding, leakage, ECE, bootstrap CI |
 | `src/qforge/evaluate.py` | identical evaluation harness for every system |
-| `src/qforge/study.py` | study mode: sentence selection, question filters, de-duplication |
+| `src/qforge/study.py` | study mode: sentence selection (chapter key terms), question filters, de-duplication |
+| `src/qforge/answer_check.py` | answer check: XLM-R (LoRA) extractive reader; drops a question whose passage answers it with something else |
 | `src/qforge/examples.py` | the example chapters shown by the app and the Colab demo |
 | `app.py` | Streamlit demo (CPU): upload a chapter (PDF / DOCX / TXT), get flash cards + answer key |
 | `scripts/evaluate_cpu.py` | CPU-only re-evaluation of a seeded subset |
 | `scripts/reevaluate_cpu.py` | full CPU re-evaluation with the `<eos>` fix (writes the final `results/`) |
 | `scripts/evaluate_study_filter.py`, `scripts/human_eval.py`, `scripts/human_eval_vs_filter.py` | filter analysis, human-rating sheets and their summary |
+| `scripts/train_answer_head.py`, `scripts/evaluate_answer_check.py`, `scripts/answer_ablation.py` | answer-check reader: training, evaluation, and the failed first idea |
 | `tests/` | smoke tests (tiny random models, no gated download) |
 | `artifacts/` | small LoRA adapters + checker head (a few MB; no full model weights) |
 | `results/`, `figures/` | metric tables, predictions and plots used in the slides |
@@ -95,6 +97,21 @@ Uploaded PDFs and Word files are first cleaned (`study.text_from_pages`: page nu
 | dropped | 0.35 | 0.243 | 0.855 | 0.172 |
 
 Gain +0.109 ROUGE-L, 95 % CI [0.076, 0.142] (`results/study_filter.json`).
+
+Study mode also prefers sentences and answers built on the chapter's **key terms** (words repeated across several sentences) over one-off details.
+
+### Answer check (does the passage give the answer we show?)
+The raters' main complaint about the model was not wording but **wrong answers**, e.g. *"What is the main protocol on the Internet?"* shown with *"routing packets between different networks"* while the sentence says *IP*. The checker cannot see this: it judges whether the passage is about the question, not where the answer is. Deleting the answer from the passage barely changes its score (AUROC 0.47, `scripts/answer_ablation.py`).
+
+So a second XLM-R base was fine-tuned with LoRA (r16) as an **extractive reader** on the training questions (5,699, EN/FR/AR, the 3-sentence windows study mode uses; 2 epochs, 84 min on CPU; `scripts/train_answer_head.py`). Study mode drops a question when the reader confidently (P(span) ≥ 0.4, chosen on validation) finds an answer that shares no word with the shown one: round-trip consistency (Alberti et al., 2019). A frozen-encoder head was tried first and read too poorly (F1 0.28).
+
+| Test (gold questions) | EN | FR | AR | all |
+|---|---|---|---|---|
+| reader exact match / F1 | 0.55 / 0.74 | 0.31 / 0.51 | 0.29 / 0.58 | 0.42 / 0.63 |
+| right answers wrongly rejected | 2.8 % | 4.7 % | 1.9 % | 3.4 % |
+| wrong answers caught (another span of the sentence) | 59 % | 31 % | 19 % | 42 % |
+
+On the model's own test questions it removes 4.1 % of those the filter kept; their answers match the human answers less (answer F1 0.38 vs 0.50). In the human ratings it flags 2 of 40 model questions: the *"main protocol" → "routing packets"* one (relevance 2.0, answerable 2.0; the reader reads *IP*) and one good question (a false alarm); none in round 1 (`results/answer_check.json`, `results/answer_check_eval.json`). It is conservative by design: it misses more than half of the wrong answers in French and Arabic, where it reads less well.
 
 ### Human evaluation
 60 blinded items (10 passages per language × template / model), rated 1–3 by three team members; items 1–30 by one rater, items 31–60 by two (`scripts/human_eval.py`).

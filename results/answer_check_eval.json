@@ -1,0 +1,147 @@
+{
+  "test": {
+    "system": "t5gemma2_multi_r4_greedy",
+    "kept_before": 417,
+    "flagged": 17,
+    "flagged_share": 0.041,
+    "flagged_share_by_lang": {
+      "ar": 0.034,
+      "en": 0.039,
+      "fr": 0.047
+    },
+    "rougeL_accepted": 0.3514,
+    "rougeL_flagged": 0.3662,
+    "rougeL_gain_ci": [
+      -0.1376,
+      0.0965
+    ],
+    "answer_f1_accepted": 0.5,
+    "answer_f1_flagged": 0.377,
+    "reader_f1_vs_human_answers": 0.484
+  },
+  "test_flagged_examples": [
+    {
+      "lang": "en",
+      "question": "What was the point of departure for the Pilgrim Fathers aboard?",
+      "answer": "Mayflower",
+      "found": "The port"
+    },
+    {
+      "lang": "en",
+      "question": "What was the CIA's primary source of intelligence?",
+      "answer": "State Department telegrams, military dispatches, and other public documents",
+      "found": "the Office of Reports and Estimates"
+    },
+    {
+      "lang": "en",
+      "question": "Who approved a three-year SDR69.5m (US$100m) enhanced structural adjustment facility (ESAF) in June 1996?",
+      "answer": "IMF",
+      "found": "Pascal Lissouba"
+    },
+    {
+      "lang": "fr",
+      "question": "Où se trouvant Gesualdo et sa future belle-fille ?",
+      "answer": "dans une cour plus septentrionale",
+      "found": "hors d'Italie"
+    },
+    {
+      "lang": "fr",
+      "question": "Quels sont les pratiques vestimentaires qui sont à l'origine d'une différence de respiration entre les sexes ?",
+      "answer": "contraignantes",
+      "found": "le port de corset et de sous-vêtements serrés"
+    },
+    {
+      "lang": "en",
+      "question": "When did the revolutionaries declare themselves an independent nation?",
+      "answer": "July 4, 1776",
+      "found": "1774"
+    },
+    {
+      "lang": "en",
+      "question": "Who produced the first high definition video conferencing systems?",
+      "answer": "LifeSize Communications",
+      "found": "Polycom"
+    },
+    {
+      "lang": "fr",
+      "question": "Quelle est la racine du latin chelidonium ?",
+      "answer": "chélidoine",
+      "found": "hirondelle"
+    },
+    {
+      "lang": "fr",
+      "question": "Quelle est la teneur en alcaloïdes toxiques dans la feuille ou la tige de la chélidoine ?",
+      "answer": "2 %",
+      "found": "une trentaine"
+    },
+    {
+      "lang": "en",
+      "question": "What group sprang up during the late-nineteenth and early twentieth centuries?",
+      "answer": "organized groups",
+      "found": "Religious Humanism"
+    },
+    {
+      "lang": "ar",
+      "question": "ما هو الوصف الحالي للجاذبية في الفيزياء الحديثة؟",
+      "answer": "الجاذبية",
+      "found": "وتُمثل الوصف الحالي للجاذبية في الفيزياء الحديثة."
+    },
+    {
+      "lang": "fr",
+      "question": "Quel est le nom de l'eau à proximité de laquelle Ivanouchka boit ?",
+      "answer": "chevreau",
+      "found": "un troupeau de chèvres"
+    }
+  ],
+  "human": {
+    "round1_1to3": {
+      "n_model_items": 30,
+      "flagged": 0,
+      "accepted_mean": {
+        "fluency": 2.7,
+        "relevance": 2.42,
+        "answerable": 2.43
+      },
+      "flagged_mean": {
+        "fluency": NaN,
+        "relevance": NaN,
+        "answerable": NaN
+      },
+      "flagged_items": []
+    },
+    "round2_1to5": {
+      "n_model_items": 10,
+      "flagged": 2,
+      "accepted_mean": {
+        "fluency": 4.5,
+        "relevance": 3.81,
+        "answerable": 3.94
+      },
+      "flagged_mean": {
+        "fluency": 4.25,
+        "relevance": 3.0,
+        "answerable": 3.25
+      },
+      "flagged_items": [
+        {
+          "item": 5,
+          "question": "Where did Word2vec come from?",
+          "answer": "Google",
+          "found": "neighbours",
+          "fluency": 5.0,
+          "relevance": 4.0,
+          "answerable": 4.5
+        },
+        {
+          "item": 18,
+          "question": "What is the main protocol on the Internet?",
+          "answer": "routing packets between different networks",
+          "found": "IP",
+          "fluency": 3.5,
+          "relevance": 2.0,
+          "answerable": 2.0
+        }
+      ]
+    }
+  }
+}

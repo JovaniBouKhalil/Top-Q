@@ -80,4 +80,12 @@ assert study.reject_reason("What is the name of this cache structure?", "direct 
 assert study.reject_reason("How many bytes does a miss bring in?", "useful",
                            "One miss brings in sixteen useful bytes.", "One miss brings in sixteen useful bytes.")
 assert study.answer_fits("How many bytes does a miss bring in?", "sixteen")
+# key terms: a word repeated across the chapter beats a one-off detail
+_ch = ("A cache stores recent data close to the processor. A cache miss forces a slow memory access. "
+       "The cache is organised in lines of sixteen bytes. The building was painted green in 1990.")
+_k = study.key_terms(_ch)
+assert study.answer_keyness("cache", _k) > study.answer_keyness("green", _k)
+assert study.keyness("A cache miss forces a slow memory access.", _k) > study.keyness("The building was painted green in 1990.", _k)
+assert study.reject_reason("How do we write the block back to memory?", "first",
+    "We must first write the block back to memory.", "We must first write the block back to memory.") == "answer is a filler word"
 print("smoke_study OK")
