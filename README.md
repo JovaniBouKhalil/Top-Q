@@ -108,6 +108,15 @@ Gain +0.109 ROUGE-L, 95 % CI [0.076, 0.142] (`results/study_filter.json`).
 
 Model vs template: Mann-Whitney p < 0.001 (fluency), 0.004 (relevance), 0.40 (answerable). Kept vs dropped: p = 0.018 (relevance), 0.019 (answerable), so the automatic filter removes the questions humans dislike (`results/human_eval_vs_filter.json`). Inter-rater agreement (quadratic Cohen's kappa, 30 shared items): fluency 0.55, relevance 0.20, answerable 0.25; this is a small, low-agreement study and is reported as such.
 
+**Round 2: AI / NLP / networking passages (computer-engineering content).** 20 blinded items (10 passages, mostly English, template vs model), rated 1–5 by two team members (`results/human_eval_ce/`, `python scripts/human_eval.py summarize_ce`).
+
+| | fluency | relevance | answerable |
+|---|---|---|---|
+| Template | 2.50 | 3.15 | 3.55 |
+| Model (raw greedy) | **4.45** | **3.65** | **3.80** |
+
+Model vs template: Mann-Whitney p = 0.002 (fluency), 0.20 (relevance), 0.69 (answerable). Kappa: fluency 0.79, relevance 0.19, answerable 0.52. Both raters agree that the model's questions read well; its weak cases are wrong answer types, e.g. *"What is the main protocol on the Internet?"* with answer *"routing packets…"* (the right answer, IP, is in the sentence), and one French item that the leak rule added after the sheets were made now rejects.
+
 ## How to run
 ### 0. Quick demo in Colab (≈ 5 min, no training)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/JovaniBouKhalil/Top-Q/blob/main/notebooks/QuestionForge_demo_colab.ipynb)

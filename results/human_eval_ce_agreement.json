@@ -1,17 +1,18 @@
 {
-  "n_ratings": 20,
+  "n_ratings": 40,
   "n_items": 20,
   "raters": [
-    "Matteo"
+    "Matteo",
+    "Ziad"
   ],
   "mean_pairwise_kappa": {
-    "fluency": null,
-    "relevance": null,
-    "answerable": null
+    "fluency": 0.786,
+    "relevance": 0.186,
+    "answerable": 0.522
   },
   "mannwhitney_p": {
-    "fluency": 0.005,
-    "relevance": 0.1173,
-    "answerable": 0.4809
+    "fluency": 0.0019,
+    "relevance": 0.1957,
+    "answerable": 0.6903
   }
 }

@@ -65,6 +65,8 @@ On the validation set (ROUGE-L), never on test. After the fix, the selection is 
 **Did humans evaluate the questions?**
 Yes. 60 blinded items (template vs model, 10 passages per language), each rated by two team members for fluency, relevance and answerability (1 to 3). Agreement is reported as quadratic-weighted Cohen's kappa. Items 1–30 were rated by one person (the fourth rater did not finish), items 31–60 by two. Model vs template: fluency 2.70 vs 1.43 (p < 0.001), relevance 2.42 vs 2.02 (p = 0.004), answerable 2.43 vs 2.32 (not significant: the template copies the sentence, so it is usually answerable). Kappa on the shared items: fluency 0.55, relevance 0.20, answerable 0.25, so relevance is hard to judge consistently. The questions the study filter keeps score 2.59 relevance and 2.59 answerable, against 1.86 and 1.93 for the ones it drops (p ≈ 0.02).
 
+A second round on AI / NLP / networking passages (20 items, 1–5 scale, two raters) gives the same picture: fluency 4.45 vs 2.50 (p = 0.002, kappa 0.79), relevance 3.65 vs 3.15, answerable 3.80 vs 3.55. Fluency is the template's problem, not the model's; the model's remaining errors are mostly a wrong answer type (asks for the protocol, answers with the layer's role).
+
 **Doesn't it just copy the sentence and put "what" in front?**
 That is what the template baseline does: its questions copy 24 words in a row on average and are 30 words long. Our model's questions are 9 words long (humans: 9.5), copy at most about 4 words in a row (humans: 2.3), and 31 % of their content words are not in the sentence (humans: 53 %). So it rephrases, but less than a human (`results/copying.csv`).
 
