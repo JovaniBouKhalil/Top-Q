@@ -48,16 +48,20 @@ streamlit run app.py
 ```
 * If Streamlit asks for an **email**, just press **Enter**.
 * If Windows Firewall asks, click **Allow** (it only serves the page on this laptop).
-* The browser opens at <http://localhost:8501>. The **first start takes 1–2 minutes** (three models are loaded);
-  the page says "Running…" until then. Keep the PowerShell window open; closing it stops the app.
+* The browser opens at <http://localhost:8501> after a few seconds. The models are **not** loaded yet: in the
+  left sidebar, click **Load models now** and wait 1–2 minutes until it says **Models ready**.
+  Keep the PowerShell window open; closing it stops the app.
 
 ## 6. During the presentation
-* Start it **5 minutes before your turn** so the models are already loaded.
-* The English example is already loaded: click **Generate questions** (about 10–20 s).
-* Click **Answer** under a question to show the answer and the sentence it comes from.
-* Show **Rejected candidates** (what the filters removed and why), then **Export** (printable sheets).
+* Start it **5 minutes before your turn** and click **Load models now** in the sidebar (wait for **Models ready**).
+  If you forget, the first click on *Generate revision questions* loads them instead (1–2 min).
+* The NLP chapter example is already loaded: click **Generate revision questions** (about 10–30 s).
+* Point at the **five steps** at the top (language → sentences → T5Gemma 2 → answerability → answer check)
+  and at the results row (sentences read → candidates checked → questions kept).
+* Click **Show answer** under a question: the answer, the sentence it comes from, and the checks.
+* Open **Quality review** (every candidate and why it was kept or removed), then **Export** (printable sheets).
 * To show the language detection, choose the French or Arabic example, or upload a PDF / Word chapter.
-* Keep **More candidates** off (it takes about a minute).
+* Keep **Generate extra candidates** off (it takes about a minute).
 
 ## Updating to the latest version
 * With Git: `git pull` in the `Top-Q` folder.

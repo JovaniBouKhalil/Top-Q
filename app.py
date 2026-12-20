@@ -34,7 +34,7 @@ EXAMPLES = examples.EXAMPLES
 # Models: loaded and warmed up once per server process (st.cache_resource), so
 # the first click is as fast as the next ones.
 # ----------------------------------------------------------------------------
-@st.cache_resource(show_spinner="Loading T5Gemma 2 + LoRA and warming up (first start only, ~1-2 min)...")
+@st.cache_resource(show_spinner="Loading T5Gemma 2 + LoRA and warming up (once per start, ~1-2 min)...")
 def load_generator(adapter):
     from qforge import generator
     rank = int(re.search(r"_r(\d+)", adapter).group(1))
