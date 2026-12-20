@@ -62,6 +62,24 @@ def load_checker():
     return check, reader
 
 
+def show_missing_models_error():
+    """Explain the offline demo-model requirement without exposing a traceback."""
+    st.error("The base NLP models are not installed yet.", icon="📦")
+    st.markdown(
+        "QuestionForge includes the small fine-tuned adapters, but they still need the two base models. "
+        "Extract **`QuestionForge_demo_models.zip`** into the project’s **`Top-Q`** folder."
+    )
+    st.code(
+        "Top-Q\\artifacts\\t5gemma2_text_only\\model.weights.h5\n"
+        "Top-Q\\artifacts\\xlm_roberta_base_multi\\model.weights.h5",
+        language=None,
+    )
+    st.caption(
+        "If the extracted files are under Top-Q\\QuestionForge_demo_models\\artifacts, move those "
+        "two model folders into Top-Q\\artifacts and restart the app."
+    )
+
+
 def read_upload(f):
     """Uploaded file -> clean sentences, one per line (see study.text_from_pages)."""
     name = f.name.lower()
@@ -91,65 +109,63 @@ def worksheet_html(rows, with_answers):
 
 
 # ----------------------------------------------------------------------------
-# UI: laid out like a printed revision sheet (type, rules and white space;
-# one ink colour), so the questions are what the eye goes to.
+# UI
 # ----------------------------------------------------------------------------
 st.set_page_config(page_title="QuestionForge", layout="wide", initial_sidebar_state="expanded")
 st.markdown("""
 <style>
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none;}
-.stApp {background: #EEF1F4;}
+#MainMenu, footer, [data-testid="stDecoration"] {display: none;}
+[data-testid="stToolbarActions"], [data-testid="stAppDeployButton"] {display: none;}
+:root {color-scheme: light;}
+.stApp {background: #f6f7f9; color: #1d2939;}
 header[data-testid="stHeader"] {background: transparent;}
-.block-container {max-width: 1000px; background: #FFFFFF; margin-top: 2.2rem; margin-bottom: 3rem;
-                  padding: 2.6rem 3.2rem 3rem; border: 1px solid #E1E5EA; border-radius: 6px;
-                  box-shadow: 0 12px 32px -18px rgba(28,39,51,0.25);}
-h1, h2, h3, .qf-serif {font-family: Georgia, "Times New Roman", serif; font-weight: 400;}
-.qf-over {font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: #1F5C6B; margin-bottom: 6px;}
-.qf-head {display: flex; justify-content: space-between; align-items: baseline;
-          border-bottom: 2px solid #1C2733; padding-bottom: 12px; margin-bottom: 6px;}
-.qf-head h1, .qf-head h1 * {font-family: Georgia, "Times New Roman", serif !important; font-weight: 400 !important;
-          font-size: 2.7rem; line-height: 1.1; margin: 0; padding: 0; color: #1C2733; letter-spacing: -0.5px;}
-.qf-head > .qf-langs {font-size: 0.8rem; color: #6A737D; letter-spacing: 0.08em; text-transform: uppercase;}
-.qf-lede {color: #4A5560; font-size: 1.05rem; line-height: 1.55; margin: 14px 0 30px; max-width: 660px;}
-.qf-label {font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6A737D; margin-bottom: 4px;}
-.qf-meta {font-size: 0.85rem; color: #6A737D; border-top: 1px solid #D9DEE3; border-bottom: 1px solid #D9DEE3;
-          padding: 8px 0; margin: 22px 0 8px;}
-.qf-meta b {color: #1C2733; font-weight: 600;}
-ol.qf-list {list-style: none; counter-reset: q; padding: 0; margin: 8px 0 0;}
-ol.qf-list > li {counter-increment: q; position: relative; padding: 20px 0 18px 56px; border-bottom: 1px solid #ECEFF2;}
-ol.qf-list > li:last-child {border-bottom: none;}
-ol.qf-list > li::before {content: counter(q, decimal-leading-zero); position: absolute; left: 0; top: 19px; width: 40px;
-                         text-align: right; font-family: Georgia, serif; font-size: 1.25rem; color: #1F5C6B;}
-ol.qf-list > li.rtl {padding: 20px 56px 18px 0; direction: rtl; text-align: right;}
-ol.qf-list > li.rtl .qf-src::before {content: "";}
-ol.qf-list > li.rtl .qf-scores, ol.qf-list > li.rtl summary {direction: ltr; unicode-bidi: isolate;}
-ol.qf-list > li.rtl::before {left: auto; right: 0; text-align: left;}
-.qf-q {font-family: Georgia, "Times New Roman", serif; font-size: 1.22rem; line-height: 1.5; color: #1C2733;}
-.qf-list details {margin-top: 8px;}
-.qf-list details[open] .qf-reveal {background: #F2F6F7; border-radius: 4px; padding: 10px 14px 10px; margin-top: 8px;}
-.qf-list summary {cursor: pointer; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase;
-                  color: #1F5C6B; list-style: none; display: inline-block;}
-.qf-list summary::-webkit-details-marker {display: none;}
-.qf-list details[open] summary {color: #8A949E;}
-.qf-a {font-size: 1.02rem; font-weight: 600; color: #134B57; margin: 0 0 4px;}
-.qf-src {font-size: 0.88rem; color: #6A737D; margin: 0;}
-.qf-src::before {content: "Source: ";}
-.qf-scores {font-size: 0.75rem; color: #9AA3AC; margin-top: 6px; font-variant-numeric: tabular-nums;}
-.stButton > button[kind="primary"] {border-radius: 3px; background: #1C2733; border-color: #1C2733;
-                                    font-weight: 500; letter-spacing: 0.02em;}
-.stButton > button[kind="primary"]:hover {background: #1F5C6B; border-color: #1F5C6B;}
-textarea, div[data-baseweb="select"] > div {border-radius: 3px !important;}
-div[data-testid="stFileUploader"] section {border-radius: 3px; background: #FAFBFC;}
-section[data-testid="stSidebar"] {border-right: 1px solid #E3E7EB;}
-section[data-testid="stSidebar"] .qf-method {font-size: 0.82rem; color: #4A5560; line-height: 1.5;}
+.block-container, [data-testid="stMainBlockContainer"] {
+    max-width: 1080px; padding-top: 1.25rem !important; padding-bottom: 4rem;
+}
+h1, h2, h3 {letter-spacing: -.02em;}
+.qf-brand {display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; margin-bottom: 18px;}
+.qf-brand-copy {flex: 1;}
+.qf-brand h1 {font-size: 1.45rem; line-height: 1.2; margin: 0; color: #172b3a;}
+.qf-brand p {font-size: .86rem; color: #667085; margin: 3px 0 0;}
+.qf-languages {font-size: .74rem; color: #667085; letter-spacing: .06em; white-space: nowrap;}
+.qf-label {font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+           color: #667085; margin-bottom: 6px;}
+.qf-question-number {font-size: .7rem; font-weight: 700; color: #667085; letter-spacing: .07em;
+                     text-transform: uppercase; margin-bottom: 6px;}
+.qf-question {font-size: 1.03rem; line-height: 1.5; color: #1d2939; font-weight: 650; margin: 0;}
+.qf-answer {font-size: 1rem; font-weight: 650; color: #184d4a; margin: 0 0 7px;}
+.qf-source {font-size: .84rem; color: #667085; margin: 0 0 5px; line-height: 1.5;}
+.qf-score {font-size: .73rem; color: #8b95a3; margin: 0; font-variant-numeric: tabular-nums;}
+.stButton > button[kind="primary"] {border-radius: 6px; background: #176b66; border-color: #176b66;
+                                    min-height: 2.75rem; font-weight: 650;}
+.stButton > button[kind="primary"]:hover {background: #125752; border-color: #125752;}
+textarea, div[data-baseweb="select"] > div {border-radius: 7px !important;}
+div[data-testid="stFileUploader"] section {border-radius: 7px; background: #fbfcfd;}
+div[data-testid="stVerticalBlockBorderWrapper"] {background: white; border-color: #dfe4ea; border-radius: 8px;}
+div[data-testid="stMetric"] {background: white; border: 1px solid #dfe4ea; border-radius: 7px; padding: 12px 14px;}
+section[data-testid="stSidebar"] {border-right: 1px solid #dfe4ea; background: #f2f4f7;}
+section[data-testid="stSidebar"] .qf-method {font-size: .8rem; color: #667085; line-height: 1.55;}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    padding: 0 1.5rem 1rem !important; overflow: hidden !important;
+    scrollbar-width: none; scrollbar-gutter: auto;
+}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar {display: none;}
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
+    height: 3.5rem; margin-bottom: .25rem; min-height: 3.5rem;
+}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-top: 0;}
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .65rem;}
+section[data-testid="stSidebar"] hr {margin: .2rem 0;}
+@media (max-width: 700px) {.qf-languages {display:none;} .qf-brand {align-items:flex-start;}}
 </style>
 """, unsafe_allow_html=True)
 
 st.markdown("""
-<div class="qf-over">Automatic question generation for revision</div>
-<div class="qf-head"><h1>QuestionForge</h1><div class="qf-langs">English · Français · العربية</div></div>
-<p class="qf-lede">Paste or upload a chapter. You get short exam questions on its key points, each with
-its answer and the sentence it comes from. The language is detected automatically.</p>
+<div class="qf-brand">
+  <div class="qf-brand-copy"><h1>QuestionForge</h1>
+  <p>Generate verified revision questions from course material.</p></div>
+  <div class="qf-languages">EN &nbsp;·&nbsp; FR &nbsp;·&nbsp; AR</div>
+</div>
 """, unsafe_allow_html=True)
 
 adapters = sorted(p.name.replace(".lora.h5", "") for p in (C.ARTIFACTS / "generator").glob("*.lora.h5")
@@ -160,80 +176,91 @@ if not adapters:
 default_adapter = next((a for a in ("multi_r4", "multi_r8") if a in adapters), adapters[0])
 
 with st.sidebar:
-    st.markdown('<div class="qf-label">Settings</div>', unsafe_allow_html=True)
-    n_q = st.slider("Questions", 3, 15, 6)
-    quality = st.toggle("More candidates (slower)", value=False,
-                        help="Writes 3 candidate questions per sentence instead of 1 and keeps the best. "
-                             "About a minute on a laptop CPU.")
-    with st.expander("Advanced"):
+    st.markdown("### Settings")
+    st.caption("Configure the output before generating.")
+    n_q = st.slider("Number of questions", 3, 15, 6)
+    quality = st.toggle("Generate extra candidates", value=False,
+                        help="Writes three candidates per sentence and keeps the strongest. This takes longer on CPU.")
+    with st.expander("Advanced settings", expanded=True):
         tau = st.slider("Answerability threshold", 0.0, 1.0, 0.5, 0.05,
-                        help="Questions the XLM-R checker finds less answerable than this are dropped. Keep 0.5.")
-        adapter = st.selectbox("Generator adapter", adapters, index=adapters.index(default_adapter))
-    st.markdown("""
-<div class="qf-label" style="margin-top:28px">Method</div>
-<div class="qf-method">
-The chapter is cleaned and split into sentences, and the ones carrying the chapter's key terms are picked.
-T5Gemma&nbsp;2 (fine-tuned with LoRA) writes an answer and a question for each.
-Rule-based filters, an XLM-R answerability classifier and an XLM-R reader that looks the answer up
-in the text remove weak questions.<br><br>Keras / KerasHub · CPU only.
-</div>""", unsafe_allow_html=True)
+                        help="Candidates below this score are removed. The recommended value is 0.5.")
+        adapter = st.selectbox("Model adapter", adapters, index=adapters.index(default_adapter))
+    st.caption("T5Gemma 2 + LoRA generates candidates. Rule-based and XLM-R checks remove weak results.")
 
-model, (checker, reader) = load_generator(adapter), load_checker()   # warm before the first click
-
-left, right = st.columns([3, 2], gap="large")
-with right:
-    st.markdown('<div class="qf-label">File</div>', unsafe_allow_html=True)
-    upload = st.file_uploader("PDF, Word or text file", type=["pdf", "docx", "txt"], label_visibility="collapsed")
-    st.markdown('<div class="qf-label" style="margin-top:14px">Example</div>', unsafe_allow_html=True)
-    example = st.selectbox("Example", ["—"] + list(EXAMPLES), index=1, label_visibility="collapsed")
-with left:
-    default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
-    st.markdown('<div class="qf-label">Text</div>', unsafe_allow_html=True)
-    text = st.text_area("Text", value=default, height=220, label_visibility="collapsed",
-                        placeholder="Paste a chapter here.")
-    go = st.button("Generate questions", type="primary")
+with st.container(border=True):
+    st.subheader("Create a question set")
+    st.caption("Paste course material, upload a document, or use an example to preview the workflow.")
+    left, right = st.columns([3, 2], gap="large")
+    with right:
+        upload = st.file_uploader("Upload a document", type=["pdf", "docx", "txt"],
+                                  help="Supported formats: PDF, Word, and plain text.")
+        example = st.selectbox("Or choose an example", ["None"] + list(EXAMPLES), index=1)
+    with left:
+        default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
+        text = st.text_area("Chapter text", value=default, height=245,
+                            placeholder="Paste a chapter or passage here…")
+    st.caption("The first generation loads the models and can take one to two minutes on CPU.")
+    go = st.button("Generate revision questions", type="primary", use_container_width=True)
 
 if go and text.strip():
     from qforge import generator
     lang = text_utils.detect_language(text)
     t0 = time.time()
     k = 2 if quality else 0
-    with st.spinner("Reading the chapter and writing questions…"):
-        kept, cands = study.study_questions(
-            study.text_from_pages([text]), n_q, lambda xs: generator.generate_candidates(model, xs, k=k), checker,
-            tau=tau, reader=reader)
+    try:
+        with st.spinner("Loading the models, reading the chapter, and checking candidate questions…"):
+            model = load_generator(adapter)
+            checker, reader = load_checker()
+            kept, cands = study.study_questions(
+                study.text_from_pages([text]), n_q,
+                lambda xs: generator.generate_candidates(model, xs, k=k), checker,
+                tau=tau, reader=reader)
+    except ValueError as exc:
+        if "has no config.json" not in str(exc):
+            raise
+        show_missing_models_error()
+        st.stop()
     st.session_state.update(kept=kept, cands=cands, lang=lang, dt=time.time() - t0,
                             n_sent=len(text_utils.split_sentences(text)))
+elif go:
+    st.warning("Add some text or upload a document before generating questions.")
 
 if "kept" in st.session_state:
     from qforge.answer_check import answers_agree
     kept, cands = st.session_state["kept"], st.session_state["cands"]
-    st.markdown(
-        f"<div class='qf-meta'>Language <b>\u2068{LANG_NAMES[st.session_state['lang']]}\u2069</b> &nbsp;·&nbsp; "
-        f"<b>{st.session_state['n_sent']}</b> sentences &nbsp;·&nbsp; <b>{len(kept)}</b> questions kept of "
-        f"{len(cands)} written &nbsp;·&nbsp; {st.session_state['dt']:.1f} s</div>", unsafe_allow_html=True)
+    st.markdown("## Results")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Language", LANG_NAMES[st.session_state["lang"]])
+    m2.metric("Sentences", st.session_state["n_sent"])
+    m3.metric("Questions kept", f"{len(kept)} of {len(cands)}")
+    m4.metric("Processing time", f"{st.session_state['dt']:.1f} s")
     if not kept:
         st.warning("No question passed the quality checks. Try a longer passage or a lower threshold.")
 
-    tab_q, tab_why, tab_export = st.tabs(["Questions", "Rejected candidates", "Export"])
+    tab_q, tab_why, tab_export = st.tabs(["Questions", "Quality review", "Export"])
     with tab_q:
-        items, rtl = [], " class='rtl'" if st.session_state["lang"] == "ar" else ""
-        for r in kept:
+        direction = "rtl" if st.session_state["lang"] == "ar" else "auto"
+        for i, r in enumerate(kept, 1):
             ra = r.get("reader_answer")
             agree = "reader finds the same answer" if ra and answers_agree(ra, r["answer"]) else "reader unsure"
-            items.append(
-                f"<li{rtl}><div class='qf-q'>{html.escape(r['question'])}</div>"
-                f"<details><summary>Answer</summary><div class='qf-reveal'>"
-                f"<p class='qf-a'>{html.escape(r['answer'])}</p>"
-                f"<p class='qf-src'>{html.escape(r['sentence'])}</p>"
-                f"<div class='qf-scores'>answerability {r['p_answerable']:.2f} · {agree}</div>"
-                f"</div></details></li>")
-        st.markdown(f"<ol class='qf-list'>{''.join(items)}</ol>", unsafe_allow_html=True)
+            with st.container(border=True):
+                st.markdown(
+                    f"<div dir='{direction}'><div class='qf-question-number'>Question {i:02d}</div>"
+                    f"<p class='qf-question'>{html.escape(r['question'])}</p></div>",
+                    unsafe_allow_html=True,
+                )
+                with st.expander("Show answer"):
+                    st.markdown(
+                        f"<div dir='{direction}'><p class='qf-answer'>{html.escape(r['answer'])}</p>"
+                        f"<p class='qf-source'><b>Source:</b> {html.escape(r['sentence'])}</p>"
+                        f"<p class='qf-score'>Answerability {r['p_answerable']:.2f} · {agree}</p></div>",
+                        unsafe_allow_html=True,
+                    )
     with tab_why:
         df = pd.DataFrame(cands)
         if not df.empty:
             df["verdict"] = df.reason.fillna("good, not needed (duplicate or enough questions)")
-            st.caption("Every candidate the model wrote and the reason it was kept or dropped.")
+            st.caption("Review every generated candidate and the reason it was accepted or removed.")
             counts = df.verdict.value_counts().rename_axis("reason").reset_index(name="candidates")
             st.dataframe(counts, hide_index=True, use_container_width=True)
             st.dataframe(df[["verdict", "question", "answer", "sentence"]], hide_index=True,
