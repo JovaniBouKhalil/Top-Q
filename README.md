@@ -37,7 +37,7 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `tests/` | smoke tests (tiny random models, no gated download) |
 | `artifacts/` | small LoRA adapters + checker head (a few MB; no full model weights) |
 | `results/`, `figures/` | metric tables, predictions and plots used in the slides |
-| `slides/QuestionForge_presentation.html` | **the presentation** (11 slides, ~5 min, open in Chrome or Edge; F fullscreen, T timer). Speaker notes and Q&A prep: `docs/QuestionForge_speaker_notes.pdf`. `slides/QuestionForge_slides.pptx` is a PowerPoint backup |
+| `slides/QuestionForge_presentation.html` | **the presentation** (11 slides, ~5 min, open in Chrome or Edge; F fullscreen, T timer). `slides/QuestionForge_slides.pptx` is a PowerPoint backup |
 
 ## Data
 | Lang | Dataset | URL | Records (raw → clean) | Train / val / test used | License |
