@@ -18,7 +18,7 @@ def code(s):
 
 md(r"""
 # QuestionForge · quick demo (about 5 minutes, no training)
-**NLP Final Project 05: Automatic Question Generation** · Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Homsy
+**NLP Final Project 05: Automatic Question Generation** · Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Luca Homsy
 
 This notebook loads the **already trained** system from the GitHub repository and turns a chapter into revision questions:
 T5Gemma 2 + LoRA writes an answer and a question for the key sentences, study mode filters weak questions, and the XLM-R checker scores answerability. The language (English, French or Arabic) is detected automatically.

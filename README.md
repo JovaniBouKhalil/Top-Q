@@ -1,7 +1,7 @@
 # QuestionForge (Keras): multilingual automatic question generation
 
 **NLP Final Project 05: Automatic Question Generation** (Very Advanced, +5), ESIB / USJ
-Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Homsy
+Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Luca Homsy
 
 > Generate factual questions from educational passages using a pretrained sequence-to-sequence model and assess relevance and answerability.
 

@@ -44,7 +44,7 @@ async function icon(name, color = "#FFFFFF") {
   pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
   pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
   pres.title = "QuestionForge: multilingual automatic question generation";
-  pres.author = "Jovani Bou Khalil, Ziad Boutros, Ralph Alpha, Matteo Homsy";
+  pres.author = "Jovani Bou Khalil, Ziad Boutros, Ralph Alpha, Matteo Luca Homsy";
   const C = pres.SchemeColor;
 
   // ------------------------------------------------------------ layouts
@@ -115,7 +115,7 @@ async function icon(name, color = "#FFFFFF") {
     { text: "Multilingual automatic question generation with T5Gemma 2 and an answerability checker", options: { breakLine: true } },
     { text: " ", options: { breakLine: true, fontSize: 10 } },
     { text: "NLP Final Project 05 · Very Advanced", options: { breakLine: true, fontSize: 14, color: C.accent2 } },
-    { text: "Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Homsy · ESIB / USJ", options: { fontSize: 14 } },
+    { text: "Jovani Bou Khalil · Ziad Boutros · Ralph Alpha · Matteo Luca Homsy · ESIB / USJ", options: { fontSize: 14 } },
   ], { placeholder: "body" });
   s.addShape(pres.shapes.OVAL, { x: 9.9, y: 1.7, w: 2.7, h: 2.7, fill: { color: C.accent2 }, line: { color: C.accent2 }, objectName: "Question motif" });
   s.addImage({ data: await icon("FaQuestion", "#1B2A41"), x: 10.6, y: 2.4, w: 1.3, h: 1.3, objectName: "Question mark" });
