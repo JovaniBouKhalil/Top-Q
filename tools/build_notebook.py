@@ -16,6 +16,11 @@ def code(s):
     CELLS.append(("code", s.strip("\n")))
 
 
+def saved(s):
+    """A code cell that only displays saved results (outputs filled by tools/fill_saved_results.py)."""
+    CELLS.append(("code", s.strip("\n"), ["saved-results"]))
+
+
 # =============================================================================
 md(r"""
 # QuestionForge (Keras): multilingual automatic question generation
@@ -45,6 +50,115 @@ The first version (PyTorch) used three separate checkpoints (T5, mT5, AraT5) and
 3. *Run all*. Everything is seeded (`SEED = 42`); data splits are rebuilt deterministically from the Hugging Face Hub.
 4. The last cell zips `artifacts/`, `results/` and `figures/`: copy them into the repository so the **CPU-only** demo (`streamlit run app.py`) and `scripts/evaluate_cpu.py` can reuse the trained adapters.
 """)
+
+
+# =============================================================================
+# "Saved results" section: cells tagged `saved-results` only READ files that the
+# full run below wrote (results/, figures/). tools/fill_saved_results.py runs
+# these cells and stores their outputs, so the notebook shows the real numbers
+# without re-training. Running "Run all" on Colab recomputes everything.
+md(r"""
+## Results of our full run (saved outputs)
+The cells in this section **do not compute anything**: they only display the files that sections 1–8 wrote during our full run on a free Colab T4 (`results/*.csv|json`, `figures/*.png`, all committed in the repository). They are here so the results can be read without re-running ~1 h of training. Sections 0–9 below contain the code that produces every one of these files; *Run all* on Colab recomputes and overwrites them.
+""")
+
+saved(r"""
+# Locate the repository root (works from notebooks/ locally or from the clone in Colab)
+import json
+from pathlib import Path
+import pandas as pd
+from IPython.display import Image, display
+
+ROOT = next((p for p in [Path.cwd(), Path.cwd().parent, Path("/content/Top-Q")] if (p / "results").exists()), None)
+if ROOT is None:
+    print("results/ not found yet: run the full notebook (sections 0-9) first.")
+R, FIG = ROOT / "results", ROOT / "figures"
+pd.set_option("display.width", 200, "display.max_columns", 30)
+""")
+
+md(r"""
+### Data (section 1): token lengths and question types per language
+""")
+saved(r"""
+display(pd.read_csv(R / "eda_lengths.csv", header=[0, 1], index_col=0))
+display(pd.read_csv(R / "eda_question_types.csv", index_col=0))
+display(Image(filename=str(FIG / "eda.png"), width=900))
+""")
+
+md(r"""
+### Generator configurations (section 4) and validation selection (section 4.1)
+""")
+saved(r"""
+display(pd.read_csv(R / "generator_training.csv"))
+val = pd.read_csv(R / "validation_metrics.csv")
+display(val[val.lang == "all"][["system", "n", "BLEU", "chrF", "rougeL", "rougeL_ci", "answerable",
+                               "answer_grounded", "answer_leak", "well_formed"]].round(3))
+display(Image(filename=str(FIG / "lstm_curves.png"), width=700))
+""")
+
+md(r"""
+### Held-out test set: baselines vs T5Gemma 2 (section 5)
+""")
+saved(r"""
+test = pd.read_csv(R / "test_metrics.csv")
+cols = ["system", "lang", "n", "BLEU", "chrF", "rougeL", "rougeL_ci", "answerable",
+        "answer_grounded", "answer_leak", "well_formed", "sec_per_question"]
+display(test[test.lang == "all"][cols].round(3))
+print("Per language, ROUGE-L:")
+display(test.pivot(index="system", columns="lang", values="rougeL").round(3))
+print("Paired bootstrap (95 % CI of the difference):")
+display(pd.read_csv(R / "paired_bootstrap.csv"))
+display(Image(filename=str(FIG / "test_comparison.png"), width=900))
+""")
+
+md(r"""
+### Answerability checker (sections 3 and 6)
+""")
+saved(r"""
+display(pd.read_csv(R / "checker_metrics.csv", index_col=0))
+print("Unsupported-premise probe ('... on Mars'): share accepted before and after")
+display(pd.read_csv(R / "checker_mars_probe.csv"))
+display(Image(filename=str(FIG / "checker_confusion_reliability.png"), width=900))
+rc = pd.read_csv(R / "risk_coverage.csv")
+display(rc.iloc[::4].round(3))
+display(Image(filename=str(FIG / "risk_coverage.png"), width=700))
+""")
+
+md(r"""
+### Error analysis (section 7)
+""")
+saved(r"""
+display(pd.read_csv(R / "error_tags.csv", index_col=0))
+display(Image(filename=str(FIG / "error_tags.png"), width=700))
+pred = pd.read_json(R / "test_predictions.jsonl", lines=True)
+best = pred[pred.system == "t5gemma2_multi_r4_greedy"]
+print("Representative successes (high ROUGE-L) and failures (tagged by the checks), one per language:")
+for lang in ["en", "fr", "ar"]:
+    sub = best[best.lang == lang]
+    good = sub.sort_values("rougeL", ascending=False).iloc[0]
+    bad = sub[(sub.answer_grounded == 0) | (sub.answerable == 0)].iloc[0]
+    for tag, r in [("SUCCESS", good), ("FAILURE", bad)]:
+        print(f"[{lang}] {tag}  ROUGE-L={r.rougeL:.2f}  grounded={int(r.answer_grounded)}  P(answerable)={r.p_answerable:.2f}")
+        print("   sentence :", r.sentence[:160])
+        print("   generated:", r.question, "->", r.answer)
+        print("   reference:", r.references[0])
+""")
+
+md(r"""
+### Study-mode filter, human evaluation and answer check (sections 7.2–7.3)
+""")
+saved(r"""
+sf = pd.read_csv(R / "study_filter.csv")
+display(sf[sf.lang == "all"].round(3))
+print("Human evaluation, round 1 (1-3 scale, 30 items per system):")
+display(pd.read_csv(R / "human_eval_summary.csv"))
+print("Human evaluation, round 2 (1-5 scale, computer-engineering passages):")
+display(pd.read_csv(R / "human_eval_ce_summary.csv"))
+ac = json.load(open(R / "answer_check.json", encoding="utf-8"))
+print("Answer check (XLM-R reader), test set, threshold", ac["min_confidence"])
+display(pd.DataFrame(ac["test"]).T.round(3))
+""")
+
 
 md("## 0. Setup")
 code(r"""
@@ -602,8 +716,9 @@ def build():
                                    "kernelspec": {"display_name": "Python 3", "name": "python3"},
                                    "language_info": {"name": "python"}},
           "nbformat": 4, "nbformat_minor": 0}
-    for kind, src in CELLS:
-        cell = {"cell_type": kind, "metadata": {}, "source": src.splitlines(keepends=True)}
+    for kind, src, *tags in CELLS:
+        cell = {"cell_type": kind, "metadata": {"tags": tags[0]} if tags else {},
+                "source": src.splitlines(keepends=True)}
         if kind == "code":
             cell.update(outputs=[], execution_count=None)
         nb["cells"].append(cell)
