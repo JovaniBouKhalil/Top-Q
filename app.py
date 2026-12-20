@@ -62,6 +62,19 @@ def load_checker():
     return check, reader
 
 
+@st.cache_resource
+def model_status():
+    """Shared across sessions: lets the sidebar say whether the models are warm."""
+    return {"loaded": False}
+
+
+def load_all(adapter):
+    model = load_generator(adapter)
+    checker, reader = load_checker()
+    model_status()["loaded"] = True
+    return model, checker, reader
+
+
 def show_missing_models_error():
     """Explain the offline demo-model requirement without exposing a traceback."""
     st.error("The base NLP models are not installed yet.", icon="📦")
@@ -156,6 +169,34 @@ section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-top: 0;}
 section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .65rem;}
 section[data-testid="stSidebar"] hr {margin: .2rem 0;}
+.qf-steps {display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: -4px 0 22px;
+            border: 1px solid #dfe4ea; border-radius: 8px; background: white; overflow: hidden;}
+.qf-step {padding: 11px 14px; border-right: 1px solid #edf0f3;}
+.qf-step:last-child {border-right: none;}
+.qf-step b {display: block; font-size: .7rem; letter-spacing: .07em; color: #176b66; margin-bottom: 3px;}
+.qf-step span {display: block; font-size: .84rem; font-weight: 650; color: #1d2939; line-height: 1.3;}
+.qf-step small {display: block; font-size: .74rem; color: #667085; margin-top: 2px; line-height: 1.35;}
+.qf-flow {display: flex; align-items: stretch; gap: 0; margin: 4px 0 18px; border: 1px solid #dfe4ea;
+           border-radius: 8px; background: white; overflow: hidden;}
+.qf-flow div {flex: 1; padding: 12px 16px; border-right: 1px solid #edf0f3;}
+.qf-flow div:last-child {border-right: none;}
+.qf-flow b {display: block; font-size: 1.45rem; font-weight: 700; color: #172b3a;
+            font-variant-numeric: tabular-nums; line-height: 1.15;}
+.qf-flow span {font-size: .76rem; color: #667085;}
+.qf-flow .qf-hi b {color: #176b66;}
+.qf-chips {display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;}
+.qf-chip {font-size: .72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+          border: 1px solid #dfe4ea; color: #475467; background: #f8fafb; white-space: nowrap;}
+.qf-chip.ok {border-color: #b9dcd6; color: #125752; background: #eef7f5;}
+.qf-meter {display: inline-block; width: 46px; height: 5px; border-radius: 3px; background: #e4e9ee;
+           vertical-align: middle; margin-left: 6px; overflow: hidden;}
+.qf-meter i {display: block; height: 100%; background: #176b66;}
+.qf-status {font-size: .8rem; padding: 8px 10px; border-radius: 7px; border: 1px solid #dfe4ea; background: white;}
+.qf-status b {color: #1d2939;}
+.qf-dot {display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px;
+         vertical-align: 1px; background: #c4ccd5;}
+.qf-dot.on {background: #2e9d6f;}
+@media (max-width: 900px) {.qf-steps {grid-template-columns: 1fr 1fr;}}
 @media (max-width: 700px) {.qf-languages {display:none;} .qf-brand {align-items:flex-start;}}
 </style>
 """, unsafe_allow_html=True)
@@ -165,6 +206,13 @@ st.markdown("""
   <div class="qf-brand-copy"><h1>QuestionForge</h1>
   <p>Generate verified revision questions from course material.</p></div>
   <div class="qf-languages">EN &nbsp;·&nbsp; FR &nbsp;·&nbsp; AR</div>
+</div>
+<div class="qf-steps">
+  <div class="qf-step"><b>01</b><span>Detect language</span><small>English, French or Arabic, automatically</small></div>
+  <div class="qf-step"><b>02</b><span>Pick key sentences</span><small>spread across the whole chapter</small></div>
+  <div class="qf-step"><b>03</b><span>Write question + answer</span><small>T5Gemma 2 fine-tuned with LoRA</small></div>
+  <div class="qf-step"><b>04</b><span>Check answerability</span><small>XLM-R scores every question</small></div>
+  <div class="qf-step"><b>05</b><span>Verify the answer</span><small>an XLM-R reader re-finds it</small></div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -186,6 +234,23 @@ with st.sidebar:
                         help="Candidates below this score are removed. The recommended value is 0.5.")
         adapter = st.selectbox("Model adapter", adapters, index=adapters.index(default_adapter))
     st.caption("T5Gemma 2 + LoRA generates candidates. Rule-based and XLM-R checks remove weak results.")
+    st.divider()
+    warm = model_status()["loaded"]
+    st.markdown(
+        f"<div class='qf-status'><span class='qf-dot{' on' if warm else ''}'></span><b>Models "
+        f"{'ready' if warm else 'not loaded'}</b><br><span style='color:#667085'>"
+        f"{'Each run takes about 10–30 s on CPU.' if warm else 'Loading takes 1–2 min, once per start.'}"
+        "</span></div>", unsafe_allow_html=True)
+    if not warm and st.button("Load models now", use_container_width=True):
+        try:
+            with st.spinner("Loading the models…"):
+                load_all(adapter)
+        except ValueError as exc:
+            if "has no config.json" not in str(exc):
+                raise
+            show_missing_models_error()
+            st.stop()
+        st.rerun()
 
 with st.container(border=True):
     st.subheader("Create a question set")
@@ -209,8 +274,7 @@ if go and text.strip():
     k = 2 if quality else 0
     try:
         with st.spinner("Loading the models, reading the chapter, and checking candidate questions…"):
-            model = load_generator(adapter)
-            checker, reader = load_checker()
+            model, checker, reader = load_all(adapter)
             kept, cands = study.study_questions(
                 study.text_from_pages([text]), n_q,
                 lambda xs: generator.generate_candidates(model, xs, k=k), checker,
@@ -222,6 +286,9 @@ if go and text.strip():
         st.stop()
     st.session_state.update(kept=kept, cands=cands, lang=lang, dt=time.time() - t0,
                             n_sent=len(text_utils.split_sentences(text)))
+    if not st.session_state.get("warm_shown"):      # refresh the sidebar's model status once
+        st.session_state["warm_shown"] = True
+        st.rerun()
 elif go:
     st.warning("Add some text or upload a document before generating questions.")
 
@@ -229,11 +296,14 @@ if "kept" in st.session_state:
     from qforge.answer_check import answers_agree
     kept, cands = st.session_state["kept"], st.session_state["cands"]
     st.markdown("## Results")
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Language", LANG_NAMES[st.session_state["lang"]])
-    m2.metric("Sentences", st.session_state["n_sent"])
-    m3.metric("Questions kept", f"{len(kept)} of {len(cands)}")
-    m4.metric("Processing time", f"{st.session_state['dt']:.1f} s")
+    st.markdown(
+        "<div class='qf-flow'>"
+        f"<div><b>{LANG_NAMES[st.session_state['lang']]}</b><span>detected language</span></div>"
+        f"<div><b>{st.session_state['n_sent']}</b><span>sentences read</span></div>"
+        f"<div><b>{len(cands)}</b><span>candidate questions checked</span></div>"
+        f"<div class='qf-hi'><b>{len(kept)}</b><span>questions kept</span></div>"
+        f"<div><b>{st.session_state['dt']:.1f} s</b><span>processing time</span></div>"
+        "</div>", unsafe_allow_html=True)
     if not kept:
         st.warning("No question passed the quality checks. Try a longer passage or a lower threshold.")
 
@@ -242,11 +312,18 @@ if "kept" in st.session_state:
         direction = "rtl" if st.session_state["lang"] == "ar" else "auto"
         for i, r in enumerate(kept, 1):
             ra = r.get("reader_answer")
-            agree = "reader finds the same answer" if ra and answers_agree(ra, r["answer"]) else "reader unsure"
+            verified = bool(ra and answers_agree(ra, r["answer"]))
+            agree = "reader finds the same answer" if verified else "reader unsure"
+            p = float(r["p_answerable"])
+            chips = (f"<span class='qf-chip ok'>Answerable {p:.2f}"
+                     f"<span class='qf-meter'><i style='width:{p * 100:.0f}%'></i></span></span>"
+                     + ("<span class='qf-chip ok'>Answer verified by the reader</span>" if verified
+                        else "<span class='qf-chip'>Reader unsure</span>"))
             with st.container(border=True):
                 st.markdown(
                     f"<div dir='{direction}'><div class='qf-question-number'>Question {i:02d}</div>"
-                    f"<p class='qf-question'>{html.escape(r['question'])}</p></div>",
+                    f"<p class='qf-question'>{html.escape(r['question'])}</p></div>"
+                    f"<div class='qf-chips'>{chips}</div>",
                     unsafe_allow_html=True,
                 )
                 with st.expander("Show answer"):
@@ -262,7 +339,10 @@ if "kept" in st.session_state:
             df["verdict"] = df.reason.fillna("good, not needed (duplicate or enough questions)")
             st.caption("Review every generated candidate and the reason it was accepted or removed.")
             counts = df.verdict.value_counts().rename_axis("reason").reset_index(name="candidates")
-            st.dataframe(counts, hide_index=True, use_container_width=True)
+            counts["share"] = counts.candidates / counts.candidates.sum()
+            st.dataframe(counts, hide_index=True, use_container_width=True, column_config={
+                "share": st.column_config.ProgressColumn("share of candidates", format="percent",
+                                                         min_value=0.0, max_value=1.0)})
             st.dataframe(df[["verdict", "question", "answer", "sentence"]], hide_index=True,
                          use_container_width=True)
     with tab_export:
