@@ -184,6 +184,9 @@ section[data-testid="stSidebar"] hr {margin: .2rem 0;}
             font-variant-numeric: tabular-nums; line-height: 1.15;}
 .qf-flow span {font-size: .76rem; color: #667085;}
 .qf-flow .qf-hi b {color: #176b66;}
+.qf-rtl {direction: rtl; text-align: right;}
+.qf-chips.qf-end {justify-content: flex-end;}
+.qf-rtl .qf-question {font-size: 1.12rem;}
 .qf-chips {display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;}
 .qf-chip {font-size: .72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px;
           border: 1px solid #dfe4ea; color: #475467; background: #f8fafb; white-space: nowrap;}
@@ -310,6 +313,7 @@ if "kept" in st.session_state:
     tab_q, tab_why, tab_export = st.tabs(["Questions", "Quality review", "Export"])
     with tab_q:
         direction = "rtl" if st.session_state["lang"] == "ar" else "auto"
+        rtl = " class='qf-rtl'" if direction == "rtl" else ""   # Streamlit drops dir=, so a class too
         for i, r in enumerate(kept, 1):
             ra = r.get("reader_answer")
             verified = bool(ra and answers_agree(ra, r["answer"]))
@@ -321,14 +325,14 @@ if "kept" in st.session_state:
                         else "<span class='qf-chip'>Reader unsure</span>"))
             with st.container(border=True):
                 st.markdown(
-                    f"<div dir='{direction}'><div class='qf-question-number'>Question {i:02d}</div>"
+                    f"<div dir='{direction}'{rtl}><div class='qf-question-number'>Question {i:02d}</div>"
                     f"<p class='qf-question'>{html.escape(r['question'])}</p></div>"
-                    f"<div class='qf-chips'>{chips}</div>",
+                    f"<div class='qf-chips{' qf-end' if rtl else ''}'>{chips}</div>",
                     unsafe_allow_html=True,
                 )
                 with st.expander("Show answer"):
                     st.markdown(
-                        f"<div dir='{direction}'><p class='qf-answer'>{html.escape(r['answer'])}</p>"
+                        f"<div dir='{direction}'{rtl}><p class='qf-answer'>{html.escape(r['answer'])}</p>"
                         f"<p class='qf-source'><b>Source:</b> {html.escape(r['sentence'])}</p>"
                         f"<p class='qf-score'>Answerability {r['p_answerable']:.2f} · {agree}</p></div>",
                         unsafe_allow_html=True,
