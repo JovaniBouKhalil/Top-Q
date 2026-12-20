@@ -107,9 +107,6 @@ body.idle #fsbtn{opacity:0}
 #timer{position:absolute;right:28px;bottom:62px;z-index:12;display:none;font:700 22px var(--mono);color:var(--em);background:rgba(4,12,10,.92);border:1px solid var(--line);border-radius:10px;padding:6px 14px}
 #timer.show{display:block}#timer.warn{color:var(--gold)}#timer.over{color:#fff;background:#8a1c24;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.5}}
-#notes{position:absolute;left:180px;right:180px;bottom:60px;z-index:12;display:none;padding:16px 22px;font-size:20px;line-height:1.45;color:var(--text);background:rgba(4,12,10,.96);border:1px solid var(--gold);border-radius:12px;white-space:pre-wrap}
-#notes.show{display:block}
-#notes b{display:block;font:600 13px var(--mono);letter-spacing:.14em;color:var(--gold);margin-bottom:6px}
 #help{position:absolute;left:90px;top:18px;z-index:10;font:500 13px var(--mono);color:var(--dim);letter-spacing:.06em;opacity:0;transition:opacity .6s}
 #help.show{opacity:1}
 #toast{position:absolute;left:50%;top:24px;transform:translateX(-50%);z-index:20;padding:10px 18px;font-size:17px;background:rgba(4,12,10,.96);border:1px solid var(--gold);border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -421,8 +418,7 @@ table.tb tr.sel td{background:rgba(52,211,153,.08);font-weight:700}
 <div id="spk"></div>
 <div id="hudR"><span id="count">01 / 11</span><button id="fsbtn" title="Fullscreen (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path id="fsicon" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="fslabel">Fullscreen</span></button></div>
 <div id="timer">0:00</div>
-<div id="notes"></div>
-<div id="help">→ / click next · ← back · F fullscreen · O overview · T timer · N notes · H help</div>
+<div id="help">→ / click next · ← back · F fullscreen · O overview · T timer · H help</div>
 <div id="toast"></div>
 <div id="tip"></div>
 <div id="overview"></div>
@@ -433,7 +429,6 @@ table.tb tr.sel td{background:rgba(52,211,153,.08);font-weight:700}
 const TEAM = ["Jovani Bou Khalil", "Ziad Boutros", "Ralph Alpha", "Matteo Luca Homsy"];
 const SPEAKERS = ["Jovani Bou Khalil", "Ziad Boutros", "Ralph Alpha", "Matteo Luca Homsy"];  // data-spk 0..3 on each slide
 /* ==================================================================== */
-const NOTES = ["JOVANI (12 s · leave by 0:12)\n\nGood morning. We're Jovani, Ziad, Ralph and Matteo. This is QuestionForge: automatic question generation in English, French and Arabic.", "JOVANI (30 s · leave by 0:42)\n\nThe task is to generate factual questions from educational passages and check that they are relevant and answerable. Our pipeline detects the language, picks the key sentences, and a LoRA-tuned T5Gemma 2 writes the answer and then the question. An XLM-RoBERTa checker scores whether the passage really answers it, and we filter and export. Our first version used four models and an LLM and was too slow; this one is a single 540-million-parameter model in Keras.", "JOVANI (25 s · leave by 1:07)\n\nWe use three open QA datasets: SQuAD, PIAF and ARCD, and reverse them, so a paragraph with the answer sentence highlighted becomes the input and the human question the target. We split by Wikipedia article, so no article appears in two splits, and every human question about a sentence counts as a reference. Ziad will present the models.", "ZIAD (28 s · leave by 1:35)\n\nWe compare three generators on the same input. The template swaps the answer for a question word and copies the whole sentence. A BiLSTM with attention, trained from scratch in Keras, collapses to repeated words: six thousand examples are not enough. T5Gemma 2, pretrained, with LoRA training only 0.1% of its weights, writes the answer and a short, rephrased question.", "ZIAD (25 s · leave by 2:00)\n\nWe tested four configurations: LoRA rank 4 or 8, multilingual or English-only training, and re-ranking four samples with the checker. We chose rank 4 on validation ROUGE-L and used the test set once. We report BLEU, chrF++ and ROUGE-L, plus reference-free checks, with bootstrap confidence intervals. Ralph will show the results.", "RALPH (30 s · leave by 2:30)\n\nOn 638 test sentences, T5Gemma 2 clearly beats both baselines. Over the template, ROUGE-L gains 0.087, and the paired 95% interval does not include zero. 99% of its questions are well-formed, against 63% for the template. Rank 4 and rank 8 are equivalent, and re-ranking makes questions more answerable but further from the human wording.", "RALPH (20 s · leave by 2:50)\n\nTraining on all three languages matters: Arabic ROUGE-L rises by 57%, from 0.174 to 0.273, French also gains, and English loses only 0.02. Arabic stays the hardest, with the least data.", "RALPH (40 s · leave by 3:30)\n\nOur advanced component is the answerability checker: XLM-RoBERTa with LoRA. On 2,042 test pairs it reaches 92.4% accuracy, AUROC 0.978, and a calibration error of 0.015. But in our stress test, adding \"on Mars\" to answerable questions, English still accepts 76%: it partly matches topic words rather than exact facts. So we added an answer check: a second XLM-R answers each question itself, and if it confidently finds a different answer, we drop the question. It catches 42% of wrong answers and loses only 3.4% of right ones. Matteo will continue.", "MATTEO (30 s · leave by 4:00)\n\nIn study mode, a filter keeps a question only if its answer is in its sentence, it doesn't leak the answer, and the checker accepts it. It keeps 65% of questions, with higher ROUGE-L and no leaks. In our blinded human evaluation, the model is much more fluent than the template, and the questions the filter keeps are rated more relevant than the ones it drops. The study is small, so we report its low agreement.", "MATTEO (25 s · leave by 4:25)\n\nError analysis found three real bugs. Empty questions dropped from 29% to zero with an answer-first target. Checker accuracy went from 50% to 92% once the input pair was encoded correctly. And empty answers fell from 74% to 0.3% by matching the training preprocessing. Overall, test ROUGE-L went from 0.213 to 0.314.", "MATTEO (18 s · leave by 4:43)\n\nTo conclude: one model asks checked questions in three languages and beats both baselines. Its limits: factual questions only, Arabic is the weakest, and some answers are still wrong: the answer check catches 42% of them. Thank you. We'll now show the live demo."];
 const NOTE_S = [12, 30, 25, 28, 25, 30, 20, 40, 30, 25, 18];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const NS = 'http://www.w3.org/2000/svg', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -637,7 +632,6 @@ function ui() {
   $('#progress').style.width = ((cur + 1) / N * 100) + '%';
   [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
   const sp = +slides[cur].dataset.spk; $('#spk').innerHTML = `Speaker · <b>${SPEAKERS[sp] || ''}</b>`;
-  $('#notes').innerHTML = `<b>NOTES · SLIDE ${cur + 1} · REHEARSAL ONLY</b>` + (NOTES[cur] || '').replace(/</g, '&lt;');
   hueT = +(slides[cur].dataset.hue || 155);
   history.replaceState(null, '', '#' + (cur + 1));
 }
@@ -664,12 +658,11 @@ addEventListener('keydown', e => {
   else if (k === 'Home') jump(0); else if (k === 'End') jump(N - 1);
   else if (k === 'o' || k === 'O' || k === 'Escape') toggleOverview(k === 'Escape' ? false : undefined);
   else if (k === 'f' || k === 'F') toggleFS();
-  else if (k === 'n' || k === 'N') $('#notes').classList.toggle('show');
   else if (k === 't' || k === 'T') toggleTimer();
   else if (k === 'r' || k === 'R') tStart = performance.now();
   else if (k === 'h' || k === 'H' || k === '?') $('#help').classList.toggle('show');
 });
-stage.addEventListener('click', e => { if (e.target.closest('#overview,#notes,#timer,#fsbtn,#dots')) return; if ($('#overview').classList.contains('show')) return; next(); });
+stage.addEventListener('click', e => { if (e.target.closest('#overview,#timer,#fsbtn,#dots')) return; if ($('#overview').classList.contains('show')) return; next(); });
 let tx0 = null; addEventListener('touchstart', e => tx0 = e.touches[0].clientX, { passive: true });
 addEventListener('touchend', e => { if (tx0 === null) return; const dx = e.changedTouches[0].clientX - tx0; if (Math.abs(dx) > 50) (dx < 0 ? next : prev)(); tx0 = null; });
 function toggleOverview(force) {
