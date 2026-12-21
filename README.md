@@ -14,7 +14,7 @@ passage ──► language detection ──► sentence selection ──► <hl>
 ```
 
 ## Main notebook
-[`notebooks/QuestionForge_Keras.ipynb`](notebooks/QuestionForge_Keras.ipynb) is the runnable, commented deliverable. It covers data, EDA, both baselines, the checker, three generator configurations, test evaluation, the answerability analysis, error analysis and the demo path. Its first section, *Results of our full run (saved outputs)*, shows the saved tables and figures of our Colab T4 run inline (it only reads `results/` and `figures/`). It is generated from [`tools/build_notebook.py`](tools/build_notebook.py); `python tools/fill_saved_results.py` refreshes those outputs.
+[`notebooks/QuestionForge_Keras.ipynb`](notebooks/QuestionForge_Keras.ipynb) is the runnable, commented deliverable. It covers data, EDA, both baselines, the checker, three generator configurations, test evaluation, the answerability analysis, error analysis and the demo path. Every cell shows its output: `python tools/run_notebook_cpu.py` executed the whole notebook on a laptop CPU (~10 min), reusing the trained adapters and checker in `artifacts/` and the saved predictions of our Colab T4 run (`REUSE_PREDICTIONS`, so the 638 × 6 test questions are not generated again; set it to `False` to recompute everything). Its first section, *Results of our full run (saved outputs)*, gathers the main tables and figures in one place. The notebook is generated from [`tools/build_notebook.py`](tools/build_notebook.py).
 
 | Folder | Content |
 |---|---|

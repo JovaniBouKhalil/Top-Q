@@ -54,12 +54,11 @@ The first version (PyTorch) used three separate checkpoints (T5, mT5, AraT5) and
 
 # =============================================================================
 # "Saved results" section: cells tagged `saved-results` only READ files that the
-# full run below wrote (results/, figures/). tools/fill_saved_results.py runs
-# these cells and stores their outputs, so the notebook shows the real numbers
-# without re-training. Running "Run all" on Colab recomputes everything.
+# full run below wrote (results/, figures/). tools/run_notebook_cpu.py executes the
+# whole notebook and stores every output. "Run all" on Colab recomputes everything.
 md(r"""
 ## Results of our full run (saved outputs)
-The cells in this section **do not compute anything**: they only display the files that sections 1–8 wrote during our full run on a free Colab T4 (`results/*.csv|json`, `figures/*.png`, all committed in the repository). They are here so the results can be read without re-running ~1 h of training. Sections 0–9 below contain the code that produces every one of these files; *Run all* on Colab recomputes and overwrites them.
+The cells in this section **do not compute anything**: they only display the files that sections 1–8 wrote during our full run on a free Colab T4 (`results/*.csv|json`, `figures/*.png`, all committed in the repository). They are here so the main results can be read in one place. Sections 0–9 below contain the code that produces every one of these files, with its outputs; *Run all* on Colab recomputes and overwrites them.
 """)
 
 saved(r"""
@@ -191,6 +190,12 @@ os.environ["KERAS_BACKEND"] = "jax"          # fastest Keras backend on GPU and 
 # RESUME: reuse adapters / checker already trained in this runtime (artifacts/ on disk)
 # instead of training again, e.g. after a Colab session restart.  Set to False to retrain everything.
 RESUME = True
+# REUSE_PREDICTIONS: when results/ already holds the predictions of our full run, sections 4.1 and 5
+# score and display those saved predictions instead of generating 638 x 6 questions again
+# (about 6 h on a CPU; the saved outputs shown in this notebook were produced this way, on CPU).
+# The BiLSTM is then not retrained either (its learning curves are in figures/lstm_curves.png).
+# Set to False to recompute everything (Colab T4: about 1 h).
+REUSE_PREDICTIONS = not os.environ.get("QF_DRY_RUN") == "1" and os.path.exists("results/test_predictions.jsonl")
 # QF_DRY_RUN=1 -> tiny random T5Gemma 2 + small subsets: checks that every cell runs (CPU, minutes).
 DRY = os.environ.get("QF_DRY_RUN") == "1"
 os.environ["XLA_PYTHON_CLIENT_MEM_FRACTION"] = "0.90"
@@ -264,7 +269,8 @@ Lengths are measured with the **T5Gemma 2 SentencePiece tokenizer** (262k-token 
 """)
 code(r"""
 gen_tok = (generator.text_only_model().preprocessor.tokenizer if DRY
-           else keras_hub.models.T5Gemma2Tokenizer.from_preset(C.GEN_PRESET))
+           else keras_hub.models.T5Gemma2Tokenizer.from_preset(   # local copy if present (no Kaggle token needed)
+               str(generator.TEXT_ONLY_DIR) if generator.TEXT_ONLY_DIR.exists() else C.GEN_PRESET))
 sample = train_df.groupby("lang").head(600)
 in_len = [len(t) for t in gen_tok.tokenize(list(sample.input))]
 out_len = [len(t) for t in gen_tok.tokenize(list(sample.target))]
@@ -313,24 +319,30 @@ for x, l in zip(eval_test.input[:3], eval_test.lang[:3]):
     print(l, "|", text_utils.highlighted_sentence(x)[:150], "\n   ->", baselines.template_question(x, l))
 """)
 code(r"""
-t0 = time.time()
-lstm = baselines.LSTMSeq2Seq(vocab_size=30000, enc_len=160, dec_len=40, emb_dim=128, units=256)
-lstm.adapt(train_df.input, train_df.target)
-lstm.build(); lstm.model.summary()
-lstm_hist = lstm.fit(train_df, val_df, epochs=1 if DRY else 25, batch_size=64)
-lstm_train_sec = time.time() - t0
-pd.DataFrame(lstm_hist.history)[["loss", "val_loss"]].plot(title="BiLSTM+attention: cross-entropy", figsize=(5, 3))
-plt.savefig(C.FIGURES / "lstm_curves.png", dpi=150); plt.show()
-# Inference copy on the CPU: the LSTM is small, and this leaves all GPU memory to T5Gemma 2
-import jax
-cpu = jax.devices("cpu")[0]
-_w = [np.asarray(w) for w in lstm.model.get_weights()]
-with jax.default_device(cpu):
-    lstm.build(use_cudnn=False); lstm.model.set_weights(_w)
-def lstm_fn(inputs, langs):
+if REUSE_PREDICTIONS:
+    from IPython.display import Image
+    print("REUSE_PREDICTIONS: BiLSTM predictions are read from results/test_predictions.jsonl; learning curves of our run:")
+    display(Image(filename=str(C.FIGURES / "lstm_curves.png"), width=420))
+    lstm_fn = None
+else:
+    t0 = time.time()
+    lstm = baselines.LSTMSeq2Seq(vocab_size=30000, enc_len=160, dec_len=40, emb_dim=128, units=256)
+    lstm.adapt(train_df.input, train_df.target)
+    lstm.build(); lstm.model.summary()
+    lstm_hist = lstm.fit(train_df, val_df, epochs=1 if DRY else 25, batch_size=64)
+    lstm_train_sec = time.time() - t0
+    pd.DataFrame(lstm_hist.history)[["loss", "val_loss"]].plot(title="BiLSTM+attention: cross-entropy", figsize=(5, 3))
+    plt.savefig(C.FIGURES / "lstm_curves.png", dpi=150); plt.show()
+    # Inference copy on the CPU: the LSTM is small, and this leaves all GPU memory to T5Gemma 2
+    import jax
+    cpu = jax.devices("cpu")[0]
+    _w = [np.asarray(w) for w in lstm.model.get_weights()]
     with jax.default_device(cpu):
-        return [text_utils.parse_output(t) for t in lstm.generate(inputs, batch_size=64)]
-print(f"trained in {lstm_train_sec/60:.1f} min")
+        lstm.build(use_cudnn=False); lstm.model.set_weights(_w)
+    def lstm_fn(inputs, langs):
+        with jax.default_device(cpu):
+            return [text_utils.parse_output(t) for t in lstm.generate(inputs, batch_size=64)]
+    print(f"trained in {lstm_train_sec/60:.1f} min")
 """)
 
 # =============================================================================
@@ -469,19 +481,27 @@ def t5_fn(model):
     return lambda inputs, langs: generator.generate(model, inputs, batch_size=32)
 
 val_rows, val_frames, models = [], [], {}
-for name, cfg in CONFIGS.items():
-    keras.backend.clear_session()
-    models[name] = generator.load_adapter(name, rank=cfg["rank"], model=generator.text_only_model())
-    generator.set_decoding(models[name], "greedy")
-    df, rows = evaluate_system(name, t5_fn(models[name]), eval_val, checker)
-    val_rows += rows; val_frames.append(df)
-val_table = save(val_rows, val_frames, "validation")
-display(val_table[val_table.lang == "all"])
+if REUSE_PREDICTIONS:   # predictions of our full run (see section 0)
+    val_table = pd.read_csv(C.RESULTS / "validation_metrics.csv")
+    val_pred = pd.read_json(C.RESULTS / "validation_predictions.jsonl", lines=True)
+    print("validation predictions read from results/:", val_pred.groupby("system").size().to_dict())
+else:
+    for name, cfg in CONFIGS.items():
+        keras.backend.clear_session()
+        models[name] = generator.load_adapter(name, rank=cfg["rank"], model=generator.text_only_model())
+        generator.set_decoding(models[name], "greedy")
+        df, rows = evaluate_system(name, t5_fn(models[name]), eval_val, checker)
+        val_rows += rows; val_frames.append(df)
+    val_table = save(val_rows, val_frames, "validation")
+display(val_table[val_table.lang == "all"].round(3))
 BEST = val_table[val_table.lang == "all"].sort_values("rougeL", ascending=False).system.iloc[0]
 print("selected on validation ROUGE-L:", BEST)
+if BEST not in models:  # the selected model is used again in section 8
+    models[BEST] = generator.load_adapter(BEST, rank=CONFIGS[BEST]["rank"], model=generator.text_only_model())
+    generator.set_decoding(models[BEST], "greedy")
 for n in [n for n in models if n != BEST]:   # keep only the selected model on the GPU
     del models[n]
-gc.collect()
+_ = gc.collect()
 """)
 
 # =============================================================================
@@ -490,33 +510,40 @@ md(r"""
 Every system receives the same 638 highlighted sentences (EN 300, FR 240, AR 98).
 """)
 code(r"""
-test_rows, test_frames = [], []
-for name, fn in [("template", template_fn), ("bilstm_attention", lstm_fn)]:
-    df, rows = evaluate_system(name, fn, eval_test, checker)
-    test_rows += rows; test_frames.append(df)
-    print(f"{name:28s} done")
-# T5Gemma configurations: one model on the GPU at a time (a T4 cannot hold all three)
-for n, cfg in CONFIGS.items():
-    mdl = models[n] if n in models else generator.load_adapter(n, rank=cfg["rank"], model=generator.text_only_model())
-    generator.set_decoding(mdl, "greedy")
-    df, rows = evaluate_system(f"t5gemma2_{n}_greedy", t5_fn(mdl), eval_test, checker)
-    test_rows += rows; test_frames.append(df)
-    print(f"{'t5gemma2_' + n + '_greedy':28s} done")
-    if n != BEST:
-        del mdl
-    gc.collect()
+if REUSE_PREDICTIONS:   # predictions of our full run (see section 0), not regenerated
+    pred_test = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
+    pred_test = pred_test.merge(eval_test[["input", "context"]].drop_duplicates("input"), on="input", how="left")
+    test_table = pd.read_csv(C.RESULTS / "test_metrics.csv")
+    print("test predictions read from results/:", pred_test.groupby("system").size().to_dict())
+    display(test_table[test_table.lang == "all"].round(3))
+else:
+    test_rows, test_frames = [], []
+    for name, fn in [("template", template_fn), ("bilstm_attention", lstm_fn)]:
+        df, rows = evaluate_system(name, fn, eval_test, checker)
+        test_rows += rows; test_frames.append(df)
+        print(f"{name:28s} done")
+    # T5Gemma configurations: one model on the GPU at a time (a T4 cannot hold all three)
+    for n, cfg in CONFIGS.items():
+        mdl = models[n] if n in models else generator.load_adapter(n, rank=cfg["rank"], model=generator.text_only_model())
+        generator.set_decoding(mdl, "greedy")
+        df, rows = evaluate_system(f"t5gemma2_{n}_greedy", t5_fn(mdl), eval_test, checker)
+        test_rows += rows; test_frames.append(df)
+        print(f"{'t5gemma2_' + n + '_greedy':28s} done")
+        if n != BEST:
+            del mdl
+        gc.collect()
 
-# decoding experiment on the selected model: 4 top-p samples re-ranked by the checker
-windows = [data.window_text(x) for x in eval_test.input]
-def rerank_fn(inputs, langs):
-    best, _ = generator.generate_reranked(models[BEST], inputs, windows, checker, k=4)
-    return best
-df, rows = evaluate_system(f"t5gemma2_{BEST}_sample4_rerank", rerank_fn, eval_test, checker)
-test_rows += rows; test_frames.append(df)
+    # decoding experiment on the selected model: 4 top-p samples re-ranked by the checker
+    windows = [data.window_text(x) for x in eval_test.input]
+    def rerank_fn(inputs, langs):
+        best, _ = generator.generate_reranked(models[BEST], inputs, windows, checker, k=4)
+        return best
+    df, rows = evaluate_system(f"t5gemma2_{BEST}_sample4_rerank", rerank_fn, eval_test, checker)
+    test_rows += rows; test_frames.append(df)
 
-test_table = save(test_rows, test_frames, "test")
-pred_test = pd.concat(test_frames)
-display(test_table[test_table.lang == "all"].round(3))
+    test_table = save(test_rows, test_frames, "test")
+    pred_test = pd.concat(test_frames)
+    display(test_table[test_table.lang == "all"].round(3))
 """)
 code(r"""
 pivot = test_table.pivot(index="system", columns="lang", values=["rougeL", "chrF", "answerable"]).round(3)
@@ -701,11 +728,12 @@ code(r"""
 for p in ["artifacts/generator", "artifacts/answerability", "results", "figures"]:
     print(p, sorted(os.listdir(p))[:12])
 import zipfile
-with zipfile.ZipFile("questionforge_outputs.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for p in ["artifacts/generator", "artifacts/answerability", "results", "figures"]:
-        for root, _, fs in os.walk(p):
-            for f in fs:
-                z.write(os.path.join(root, f))
+if IN_COLAB:
+    with zipfile.ZipFile("questionforge_outputs.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for p in ["artifacts/generator", "artifacts/answerability", "results", "figures"]:
+            for root, _, fs in os.walk(p):
+                for f in fs:
+                    z.write(os.path.join(root, f))
 if IN_COLAB and not DRY:
     from google.colab import files; files.download("questionforge_outputs.zip")
 """)
