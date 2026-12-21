@@ -5,14 +5,16 @@ Run:  python tools/build_notebook.py
 import json
 from pathlib import Path
 
-CELLS = []
+CELLS = []   # the notebook, in order: (kind, source[, tags])
 
 
 def md(s):
+    """Add a markdown (text) cell."""
     CELLS.append(("markdown", s.strip("\n")))
 
 
 def code(s):
+    """Add a code cell."""
     CELLS.append(("code", s.strip("\n")))
 
 
@@ -79,6 +81,7 @@ md(r"""
 ### Data (section 1): token lengths and question types per language
 """)
 saved(r"""
+# Saved EDA tables (token lengths, question types) and the EDA figure
 display(pd.read_csv(R / "eda_lengths.csv", header=[0, 1], index_col=0))
 display(pd.read_csv(R / "eda_question_types.csv", index_col=0))
 display(Image(filename=str(FIG / "eda.png"), width=900))
@@ -88,6 +91,7 @@ md(r"""
 ### Generator configurations (section 4) and validation selection (section 4.1)
 """)
 saved(r"""
+# Saved generator training table, validation scores used to pick the model, BiLSTM learning curves
 display(pd.read_csv(R / "generator_training.csv"))
 val = pd.read_csv(R / "validation_metrics.csv")
 display(val[val.lang == "all"][["system", "n", "BLEU", "chrF", "rougeL", "rougeL_ci", "answerable",
@@ -99,6 +103,7 @@ md(r"""
 ### Held-out test set: baselines vs T5Gemma 2 (section 5)
 """)
 saved(r"""
+# Saved test results: all systems, per language, paired bootstrap, comparison figure
 test = pd.read_csv(R / "test_metrics.csv")
 cols = ["system", "lang", "n", "BLEU", "chrF", "rougeL", "rougeL_ci", "answerable",
         "answer_grounded", "answer_leak", "well_formed", "sec_per_question"]
@@ -114,6 +119,7 @@ md(r"""
 ### Answerability checker (sections 3 and 6)
 """)
 saved(r"""
+# Saved checker metrics, 'on Mars' false-premise probe, confusion matrix / reliability, risk-coverage
 display(pd.read_csv(R / "checker_metrics.csv", index_col=0))
 print("Unsupported-premise probe ('... on Mars'): share accepted before and after")
 display(pd.read_csv(R / "checker_mars_probe.csv"))
@@ -127,6 +133,7 @@ md(r"""
 ### Error analysis (section 7)
 """)
 saved(r"""
+# Saved error tags and one success + one failure per language for the selected model
 display(pd.read_csv(R / "error_tags.csv", index_col=0))
 display(Image(filename=str(FIG / "error_tags.png"), width=700))
 pred = pd.read_json(R / "test_predictions.jsonl", lines=True)
@@ -147,6 +154,7 @@ md(r"""
 ### Study-mode filter, human evaluation and answer check (sections 7.2–7.3)
 """)
 saved(r"""
+# Saved study-mode filter results, both human-evaluation rounds and the answer-check scores
 sf = pd.read_csv(R / "study_filter.csv")
 display(sf[sf.lang == "all"].round(3))
 print("Human evaluation, round 1 (1-3 scale, 30 items per system):")
@@ -206,6 +214,7 @@ for _m in [m for m in sys.modules if m == "qforge" or m.startswith("qforge.")]:
     del sys.modules[_m]
 """)
 code(r"""
+# Imports, seed, folders; prints the library versions and the device (CPU or GPU)
 import gc, time, json, numpy as np, pandas as pd, matplotlib.pyplot as plt
 import tensorflow as tf
 tf.config.set_visible_devices([], "GPU")   # TF is only used for text preprocessing: keep the GPU for JAX
@@ -246,10 +255,12 @@ All three are human-written extractive QA datasets: every question was written b
 **Subset justification:** SQuAD alone has 87k questions. We keep 2,500 training questions per language (Arabic only has 1,092): every language gets a similar weight, and one LoRA epoch takes about 10 minutes on a free T4. Evaluation uses up to 300 sentence groups per language.
 """)
 code(r"""
+# Step 1: download SQuAD / PIAF / ARCD, clean, split by article, write data/processed/*.jsonl
 summary = data.prepare_all()
-summary
+summary   # one row per language and split: articles, questions, sentence groups, records before / after cleaning
 """)
 code(r"""
+# Load the splits: generator pairs, grouped evaluation sets, answerability pairs; show one example
 train_df = data.load_split("gen", "train"); val_df = data.load_split("gen", "validation")
 eval_val = data.load_split("eval", "validation"); eval_test = data.load_split("eval", "test")
 ans = {s: data.load_split("answerability", s) for s in ["train", "validation", "test"]}
@@ -268,10 +279,11 @@ md(r"""
 Lengths are measured with the **T5Gemma 2 SentencePiece tokenizer** (262k-token Gemma 3 vocabulary), which is what the model sees. They justify the encoder length of 320 tokens and the decoder length of 64 tokens.
 """)
 code(r"""
+# EDA: token lengths with the real T5Gemma 2 tokenizer (justifies 320 / 64) and question types
 gen_tok = (generator.text_only_model().preprocessor.tokenizer if DRY
            else keras_hub.models.T5Gemma2Tokenizer.from_preset(   # local copy if present (no Kaggle token needed)
                str(generator.TEXT_ONLY_DIR) if generator.TEXT_ONLY_DIR.exists() else C.GEN_PRESET))
-sample = train_df.groupby("lang").head(600)
+sample = train_df.groupby("lang").head(600)          # 600 examples per language are enough for the statistics
 in_len = [len(t) for t in gen_tok.tokenize(list(sample.input))]
 out_len = [len(t) for t in gen_tok.tokenize(list(sample.target))]
 sample = sample.assign(input_tokens=in_len, target_tokens=out_len,
@@ -284,6 +296,7 @@ print("share of inputs <= 320 tokens:", np.mean(np.array(in_len) <= C.GEN_ENC_LE
 
 # question type distribution (first word) per language
 def qtype(q):
+    # Question type from its WH-word (EN / FR / AR).
     q = q.lower()
     for k, keys in {"what/que/ما": ["what", "which", "que", "quel", "quoi", "qu'", "ما", "ماذا"],
                     "who/qui/من": ["who", "whom", "qui", "من"], "when/quand/متى": ["when", "quand", "متى", "في أي عام"],
@@ -314,11 +327,13 @@ Both baselines receive **exactly the same input** as the advanced model (passage
 * **BiLSTM + attention (Keras, from scratch):** word-level `TextVectorization` (30k words, learned on train only), 128-d embeddings, bidirectional LSTM encoder (256), LSTM decoder initialised with the encoder states, dot-product (Luong) attention over the encoder outputs, softmax over the vocabulary. Teacher forcing, Adam 1e-3, early stopping on validation loss, greedy decoding.
 """)
 code(r"""
+# Baseline 1 (template): no training; show what it writes for three test sentences
 template_fn = lambda inputs, langs: [baselines.template_question(x, l) for x, l in zip(inputs, langs)]
 for x, l in zip(eval_test.input[:3], eval_test.lang[:3]):
     print(l, "|", text_utils.highlighted_sentence(x)[:150], "\n   ->", baselines.template_question(x, l))
 """)
 code(r"""
+# Baseline 2 (BiLSTM + Luong attention, Keras): train from scratch, or reuse the saved predictions
 if REUSE_PREDICTIONS:
     from IPython.display import Image
     print("REUSE_PREDICTIONS: BiLSTM predictions are read from results/test_predictions.jsonl; learning curves of our run:")
@@ -355,6 +370,7 @@ md(r"""
 * It is used (1) as an automatic **answerability metric** for generated questions, (2) to **re-rank** sampled candidates, and (3) to **filter** questions in the demo.
 """)
 code(r"""
+# Answerability checker: load the trained XLM-R + LoRA (RESUME) or train it
 t0 = time.time()
 if RESUME and answerability.exists():
     clf = answerability.load(); print("checker loaded from artifacts/answerability (RESUME)")
@@ -364,12 +380,15 @@ else:
 checker = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
 """)
 code(r"""
+# Evaluate the checker on the held-out test pairs: accuracy, precision, recall, F1, AUROC, ECE, Brier,
+# accuracy per pair type, confusion matrix and reliability diagram
 from sklearn.metrics import (accuracy_score, f1_score, precision_score, recall_score, roc_auc_score,
                              confusion_matrix, ConfusionMatrixDisplay, brier_score_loss)
 te = ans["test"].copy()
-te["p"] = checker(list(te.question), list(te.window)); te["pred"] = (te.p >= .5).astype(int)
+te["p"] = checker(list(te.question), list(te.window)); te["pred"] = (te.p >= .5).astype(int)   # P(answerable), decision at 0.5
 
 def cls_report(d):
+    # All classification metrics of the checker on a subset d.
     return dict(n=len(d), accuracy=accuracy_score(d.label, d.pred), precision=precision_score(d.label, d.pred, zero_division=0),
                 recall=recall_score(d.label, d.pred, zero_division=0), macro_F1=f1_score(d.label, d.pred, average="macro"),
                 AUROC=roc_auc_score(d.label, d.p) if d.label.nunique() > 1 else np.nan,
@@ -383,6 +402,7 @@ checker_table.to_csv(C.RESULTS / "checker_metrics.csv")
 fig, ax = plt.subplots(1, 2, figsize=(10, 4))
 ConfusionMatrixDisplay(confusion_matrix(te.label, te.pred), display_labels=["unanswerable", "answerable"]).plot(ax=ax[0], colorbar=False)
 ax[0].set_title("Checker confusion matrix (test)")
+# reliability diagram: in each probability bin, the real share of answerable pairs
 bins = np.linspace(0, 1, 11); idx = np.digitize(te.p, bins) - 1
 rel = te.groupby(idx).agg(conf=("p", "mean"), acc=("label", "mean"), n=("p", "size"))
 ax[1].plot([0, 1], [0, 1], "k--"); ax[1].plot(rel.conf, rel.acc, "o-")
@@ -393,10 +413,12 @@ md(r"""
 **Stress test: unsupported premise.** A checker that only matches words could accept a question with a false premise. We take gold test questions and add a qualifier that the passage never supports (*on Mars* / *sur Mars* / *على كوكب المريخ*). A good checker should reject them.
 """)
 code(r"""
+# Stress test: add 'on Mars' to answerable questions; a good checker should now reject them
 def add_mars(q, lang):
+    # Add a premise the passage never supports: '... on Mars?'.
     q = q.rstrip(" ?؟")
     return {"en": q + " on Mars?", "fr": q + " sur Mars ?", "ar": q + " على كوكب المريخ؟"}[lang]
-pos = te[te.label == 1].copy()
+pos = te[te.label == 1].copy()                        # only the truly answerable pairs
 pos["q_probe"] = [add_mars(q, l) for q, l in zip(pos.question, pos.lang)]
 pos["p_probe"] = checker(list(pos.q_probe), list(pos.window))
 probe = pos.groupby("lang").agg(original_accepted=("p", lambda s: (s >= .5).mean()),
@@ -425,6 +447,7 @@ md(r"""
 The configuration is chosen on **validation**; the **test** set is used once for the final table.
 """)
 code(r"""
+# Load the text-only T5Gemma 2 and count its parameters; a 20-step timing test if we must train
 base_model = generator.text_only_model()
 tr, tot = generator.count_params(base_model)
 print(f"text-only T5Gemma 2: {tot/1e6:.0f}M parameters")
@@ -438,6 +461,7 @@ if not already:
 del base_model; gc.collect()   # free GPU memory before the real runs
 """)
 code(r"""
+# Train the three LoRA configurations (or reuse the saved adapters with RESUME)
 CONFIGS = {
     "multi_r8": dict(rank=8, langs=["en", "fr", "ar"]),
     "multi_r4": dict(rank=4, langs=["en", "fr", "ar"]),
@@ -464,6 +488,7 @@ for name, cfg in CONFIGS.items():
 save_json(gen_runs, "generator_training.json")
 """)
 code(r"""
+# Table of the three training runs: trainable parameters, final losses, seconds per step
 rows = []
 for name, r in gen_runs.items():
     rows.append(dict(config=name, rank=r["rank"], train_langs="+".join(r["langs"]), trainable_params=r["trainable"],
@@ -477,7 +502,9 @@ md(r"""
 ### 4.1 Model selection on the validation set (greedy decoding)
 """)
 code(r"""
+# Model selection: score the three adapters on VALIDATION and keep the best ROUGE-L (multi_r4)
 def t5_fn(model):
+    # Wrap a T5Gemma 2 model as a system for evaluate_system (inputs, langs) -> [(question, answer)].
     return lambda inputs, langs: generator.generate(model, inputs, batch_size=32)
 
 val_rows, val_frames, models = [], [], {}
@@ -510,6 +537,7 @@ md(r"""
 Every system receives the same 638 highlighted sentences (EN 300, FR 240, AR 98).
 """)
 code(r"""
+# Final test: template, BiLSTM, the three T5Gemma 2 adapters and sample-and-rerank, same 638 inputs
 if REUSE_PREDICTIONS:   # predictions of our full run (see section 0), not regenerated
     pred_test = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
     pred_test = pred_test.merge(eval_test[["input", "context"]].drop_duplicates("input"), on="input", how="left")
@@ -536,6 +564,7 @@ else:
     # decoding experiment on the selected model: 4 top-p samples re-ranked by the checker
     windows = [data.window_text(x) for x in eval_test.input]
     def rerank_fn(inputs, langs):
+        # 4 top-p samples per input, keep the one the checker prefers.
         best, _ = generator.generate_reranked(models[BEST], inputs, windows, checker, k=4)
         return best
     df, rows = evaluate_system(f"t5gemma2_{BEST}_sample4_rerank", rerank_fn, eval_test, checker)
@@ -546,6 +575,7 @@ else:
     display(test_table[test_table.lang == "all"].round(3))
 """)
 code(r"""
+# Test results per language (ROUGE-L, chrF++, answerable) as a table and bar charts
 pivot = test_table.pivot(index="system", columns="lang", values=["rougeL", "chrF", "answerable"]).round(3)
 display(pivot)
 order = list(test_table[test_table.lang == "all"].system)
@@ -561,7 +591,9 @@ md(r"""
 Is the selected T5Gemma configuration really better than the BiLSTM baseline and than the other LoRA configurations? We resample whole **paragraphs** 1,000 times and compute the 95 % interval of the ROUGE-L difference.
 """)
 code(r"""
+# Paired bootstrap: is multi_r4 really better? 1,000 resamples of whole paragraphs -> 95 % CI of the difference
 def paired_diff(a, b, metric="rougeL", n=1000):
+    # Mean difference a - b on the same inputs, with a 95 % paragraph-bootstrap interval.
     A = pred_test[pred_test.system == a].set_index("input")[[metric, "context"]]
     B = pred_test[pred_test.system == b].set_index("input")[metric]
     d = (A[metric] - B.loc[A.index]).values
@@ -580,12 +612,13 @@ md(r"""
 2. **Risk–coverage:** if the demo keeps only questions with P(answerable) ≥ τ, how many questions survive (coverage) and how good are they?
 """)
 code(r"""
+# Does the checker agree with the reference metrics (Spearman)? and the risk-coverage curve
 from scipy.stats import spearmanr
-main = pred_test[pred_test.system == best_sys].copy()
+main = pred_test[pred_test.system == best_sys].copy()   # questions of the selected model only
 print("Spearman P(answerable) vs ROUGE-L      :", round(float(spearmanr(main.p_answerable, main.rougeL).correlation), 3))
 print("Spearman P(answerable) vs grounded ans.:", round(float(spearmanr(main.p_answerable, main.answer_grounded).correlation), 3))
 rc = []
-for tau in np.linspace(0, .95, 20):
+for tau in np.linspace(0, .95, 20):                    # keep only questions with P(answerable) >= tau
     kept = main[main.p_answerable >= tau]
     rc.append(dict(tau=tau, coverage=len(kept) / len(main), rougeL=kept.rougeL.mean(),
                    grounded=kept.answer_grounded.mean(), well_formed=kept.well_formed.mean()))
@@ -610,7 +643,9 @@ Automatic error tags are computed for every generated question of the selected m
 * **off-sentence:** < 50 % of the content words come from the window (relevance)
 """)
 code(r"""
+# Error analysis: tag every question of the selected model (malformed, leak, ungrounded, unanswerable, off-sentence)
 def tags(r):
+    # Error tags of one generated question (['ok'] if none).
     t = []
     if not r.well_formed: t.append("malformed")
     if r.answer_leak: t.append("leak")
@@ -620,7 +655,7 @@ def tags(r):
     return t or ["ok"]
 main["tags"] = main.apply(tags, axis=1)
 err = main.explode("tags").groupby(["lang", "tags"]).size().unstack(fill_value=0)
-err = (err.T / main.groupby("lang").size()).T.round(3); display(err)
+err = (err.T / main.groupby("lang").size()).T.round(3); display(err)   # share of questions with each tag, per language
 err.to_csv(C.RESULTS / "error_tags.csv")
 err.plot.bar(stacked=False, figsize=(9, 3.5), title="Error tags per language (share of questions)")
 plt.tight_layout(); plt.savefig(C.FIGURES / "error_tags.png", dpi=150); plt.show()
@@ -651,6 +686,7 @@ The first complete run (results kept in `results/v1_question_first/`) exposed tw
 | **v2 still had 44 % empty answers** (questions fine, raw output `" <sep> What nickname did Jack Brickhouse use?"`); the *same passages* failed in v1, so the format was not the cause | KerasHub trains with `<eos>` at the end of every encoder input and truncation to 320 tokens, but `generate_preprocess` adds no `<eos>` and does not truncate: at generation the model saw an input it never saw in training, and skipped its first output segment | `generator.match_training_encoder` packs the encoder input exactly as in training. No retraining: the same adapters, re-evaluated on CPU (`scripts/reevaluate_cpu.py`); results before the fix are kept in `results/v2_before_eos_fix/` |
 """)
 code(r"""
+# v1 vs v2: why the first run failed (empty questions) and how the answer-first format fixed it
 v1 = pd.read_csv(C.RESULTS / "v1_question_first" / "test_metrics.csv")
 v1 = v1[v1.lang == "all"].set_index("system")[["BLEU", "chrF", "rougeL", "well_formed", "answer_grounded"]]
 v2 = test_table[test_table.lang == "all"].set_index("system")[["BLEU", "chrF", "rougeL", "well_formed", "answer_grounded"]]
@@ -668,6 +704,7 @@ Automatic metrics do not measure correctness, so 60 blinded, shuffled items (10 
 The demo does not show raw output: `qforge.study` drops questions whose answer is not in their own sentence, that are about another sentence, that give their answer away, that are vague, or that the checker rejects. `scripts/evaluate_study_filter.py` measures this filter on the whole test set, and `scripts/human_eval_vs_filter.py` checks that the questions it drops are the ones humans rated low.
 """)
 code(r"""
+# Human evaluation round 1 and the study-mode filter (results written by scripts/)
 for f in ["human_eval_summary.csv", "human_eval_by_lang.csv", "study_filter.csv"]:
     if (C.RESULTS / f).exists():
         print(f); display(pd.read_csv(C.RESULTS / f).round(3))
@@ -683,6 +720,7 @@ A second human round on AI / NLP / networking passages (20 items, 1–5, two rat
 `qforge.answer_check` adds an **extractive reader**: a second XLM-R base fine-tuned with LoRA r16 on the training questions (`scripts/train_answer_head.py`, 84 min on CPU). Study mode drops a question when the reader confidently (P ≥ 0.4, set on validation) finds an answer sharing no word with the shown one (round-trip consistency, Alberti et al. 2019). `scripts/evaluate_answer_check.py` measures it on the model's test questions and on the human ratings.
 """)
 code(r"""
+# Human evaluation round 2 and the answer check (results written by scripts/)
 for f in ["human_eval_ce_summary.csv"]:
     if (C.RESULTS / f).exists():
         print(f); display(pd.read_csv(C.RESULTS / f).round(2))
@@ -699,9 +737,11 @@ md(r"""
 The demo never asks for the language: `text_utils.detect_language` (Arabic-script ratio, then French vs English function words) chooses it. Here we check it on every test passage and measure the CPU-relevant latency of one question.
 """)
 code(r"""
+# Demo path: automatic language detection on every test passage, then one French example and its speed
 detected = eval_test.context.map(text_utils.detect_language)
 print("language detection accuracy on test passages:", round(float((detected == eval_test.lang).mean()), 4))
 display(pd.crosstab(eval_test.lang, detected, rownames=["gold"], colnames=["detected"]))
+# a French passage the model never saw: the language is detected, then one question per sentence
 passage = ("La photosynthèse est le processus par lequel les plantes vertes transforment l'énergie lumineuse en énergie chimique. "
            "Elle se déroule principalement dans les chloroplastes, qui contiennent de la chlorophylle.")
 spans = text_utils.split_sentences(passage)
@@ -740,6 +780,7 @@ if IN_COLAB and not DRY:
 
 
 def build():
+    """Write the cells as a Colab notebook (GPU runtime, no outputs)."""
     nb = {"cells": [], "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "T4"},
                                    "kernelspec": {"display_name": "Python 3", "name": "python3"},
                                    "language_info": {"name": "python"}},

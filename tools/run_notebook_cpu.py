@@ -23,6 +23,7 @@ NB = ROOT / "notebooks" / "QuestionForge_Keras.ipynb"
 
 
 def main():
+    """Execute every cell from the repository root and save the outputs into the notebook."""
     os.environ.setdefault("KERAS_BACKEND", "jax")
     nb = nbformat.read(NB, as_version=4)
     t0 = time.time()

@@ -16,9 +16,9 @@ import re
 import sys
 import time
 
-os.environ.setdefault("KERAS_BACKEND", "jax")
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
+os.environ.setdefault("KERAS_BACKEND", "jax")        # Keras runs on JAX (fastest on CPU)
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")   # hide TensorFlow log messages
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))   # so "import qforge" works
 
 import pandas as pd
 import streamlit as st
@@ -26,8 +26,8 @@ import streamlit as st
 from qforge import config as C
 from qforge import examples, study, text_utils
 
-LANG_NAMES = {"en": "English", "fr": "Français", "ar": "العربية"}
-EXAMPLES = examples.EXAMPLES
+LANG_NAMES = {"en": "English", "fr": "Français", "ar": "العربية"}   # shown in the results row
+EXAMPLES = examples.EXAMPLES                                           # the example chapters of the menu
 
 
 # ----------------------------------------------------------------------------
@@ -36,10 +36,12 @@ EXAMPLES = examples.EXAMPLES
 # ----------------------------------------------------------------------------
 @st.cache_resource(show_spinner="Loading T5Gemma 2 + LoRA and warming up (once per start, ~1-2 min)...")
 def load_generator(adapter):
+    """Load T5Gemma 2 with the chosen LoRA adapter and run it once so JAX compiles it now."""
     from qforge import generator
-    rank = int(re.search(r"_r(\d+)", adapter).group(1))
+    rank = int(re.search(r"_r(\d+)", adapter).group(1))       # "multi_r4" -> rank 4
     model = generator.load_adapter(adapter, rank=rank, model=generator.text_only_model())
     generator.set_decoding(model, "greedy")
+    # warm-up: generate on the first example so the first real click is not slow
     text = list(EXAMPLES.values())[0]
     spans = text_utils.split_sentences(text)
     warm = [text_utils.build_input(text, spans, i) for i in range(len(spans))]
@@ -50,11 +52,12 @@ def load_generator(adapter):
 
 @st.cache_resource(show_spinner="Loading the XLM-R answerability checker...")
 def load_checker():
+    """Load the XLM-R answerability checker and the XLM-R answer reader (warmed up once)."""
     from qforge import answerability
     from qforge import answer_check
     clf = answerability.load()
-    check = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
-    check(["What is it?"], ["It is a test."])
+    check = lambda qs, ws: answerability.predict_proba(clf, qs, ws)   # (questions, windows) -> P(answerable)
+    check(["What is it?"], ["It is a test."])                         # warm-up call
     # answer check: an XLM-R reader that finds the answer in the passage
     reader = answer_check.AnswerReader().check if answer_check.exists() else None
     if reader:
@@ -69,6 +72,7 @@ def model_status():
 
 
 def load_all(adapter):
+    """Load every model (cached after the first call) and mark them as ready for the sidebar."""
     model = load_generator(adapter)
     checker, reader = load_checker()
     model_status()["loaded"] = True
@@ -96,6 +100,7 @@ def show_missing_models_error():
 def read_upload(f):
     """Uploaded file -> clean sentences, one per line (see study.text_from_pages)."""
     name = f.name.lower()
+    # one text string per page (PDF) or one for the whole file (Word / text)
     if name.endswith(".pdf"):
         from pypdf import PdfReader
         pages = [p.extract_text() or "" for p in PdfReader(io.BytesIO(f.read())).pages]
@@ -108,6 +113,7 @@ def read_upload(f):
 
 
 def worksheet_html(rows, with_answers):
+    """Printable HTML sheet: questions with blank lines, or (with_answers) the answer key with sources."""
     items = "".join(
         f"<li dir='auto'><p>{r['question']}</p>"
         + (f"<p class='answer'>→ {r['answer']}</p><p class='src'>{r['sentence']}</p>" if with_answers
@@ -125,6 +131,7 @@ def worksheet_html(rows, with_answers):
 # UI
 # ----------------------------------------------------------------------------
 st.set_page_config(page_title="QuestionForge", layout="wide", initial_sidebar_state="expanded")
+# page style (colours, cards, pipeline strip, results row, chips, right-to-left for Arabic)
 st.markdown("""
 <style>
 #MainMenu, footer, [data-testid="stDecoration"] {display: none;}
@@ -204,6 +211,7 @@ section[data-testid="stSidebar"] hr {margin: .2rem 0;}
 </style>
 """, unsafe_allow_html=True)
 
+# header and the 5-step pipeline strip
 st.markdown("""
 <div class="qf-brand">
   <div class="qf-brand-copy"><h1>QuestionForge</h1>
@@ -219,6 +227,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# the LoRA adapters found in artifacts/generator/ (the selected multi_r4 is the default)
 adapters = sorted(p.name.replace(".lora.h5", "") for p in (C.ARTIFACTS / "generator").glob("*.lora.h5")
                   if not p.name.startswith("_"))
 if not adapters:
@@ -226,6 +235,7 @@ if not adapters:
     st.stop()
 default_adapter = next((a for a in ("multi_r4", "multi_r8") if a in adapters), adapters[0])
 
+# ---------------------------------------------------------------- sidebar: settings + model status
 with st.sidebar:
     st.markdown("### Settings")
     st.caption("Configure the output before generating.")
@@ -238,6 +248,7 @@ with st.sidebar:
         adapter = st.selectbox("Model adapter", adapters, index=adapters.index(default_adapter))
     st.caption("T5Gemma 2 + LoRA generates candidates. Rule-based and XLM-R checks remove weak results.")
     st.divider()
+    # model status box with a "Load models now" button (to warm up before the demo)
     warm = model_status()["loaded"]
     st.markdown(
         f"<div class='qf-status'><span class='qf-dot{' on' if warm else ''}'></span><b>Models "
@@ -249,12 +260,13 @@ with st.sidebar:
             with st.spinner("Loading the models…"):
                 load_all(adapter)
         except ValueError as exc:
-            if "has no config.json" not in str(exc):
+            if "has no config.json" not in str(exc):     # only the "base model missing" error is explained
                 raise
             show_missing_models_error()
             st.stop()
-        st.rerun()
+        st.rerun()                                        # redraw so the status says "ready"
 
+# ---------------------------------------------------------------- input: paste, upload or example
 with st.container(border=True):
     st.subheader("Create a question set")
     st.caption("Paste course material, upload a document, or use an example to preview the workflow.")
@@ -264,20 +276,23 @@ with st.container(border=True):
                                   help="Supported formats: PDF, Word, and plain text.")
         example = st.selectbox("Or choose an example", ["None"] + list(EXAMPLES), index=1)
     with left:
+        # an uploaded file wins over the example; the text stays editable
         default = read_upload(upload) if upload is not None else EXAMPLES.get(example, "")
         text = st.text_area("Chapter text", value=default, height=245,
                             placeholder="Paste a chapter or passage here…")
     st.caption("The first generation loads the models and can take one to two minutes on CPU.")
     go = st.button("Generate revision questions", type="primary", use_container_width=True)
 
+# ---------------------------------------------------------------- run the pipeline
 if go and text.strip():
     from qforge import generator
-    lang = text_utils.detect_language(text)
+    lang = text_utils.detect_language(text)      # step 01: EN / FR / AR, never asked to the user
     t0 = time.time()
-    k = 2 if quality else 0
+    k = 2 if quality else 0                      # extra sampled candidates per sentence
     try:
         with st.spinner("Loading the models, reading the chapter, and checking candidate questions…"):
             model, checker, reader = load_all(adapter)
+            # steps 02-05: pick sentences, generate, filter, check answerability, verify the answer
             kept, cands = study.study_questions(
                 study.text_from_pages([text]), n_q,
                 lambda xs: generator.generate_candidates(model, xs, k=k), checker,
@@ -287,6 +302,7 @@ if go and text.strip():
             raise
         show_missing_models_error()
         st.stop()
+    # keep the results across Streamlit reruns (e.g. when a tab or expander is clicked)
     st.session_state.update(kept=kept, cands=cands, lang=lang, dt=time.time() - t0,
                             n_sent=len(text_utils.split_sentences(text)))
     if not st.session_state.get("warm_shown"):      # refresh the sidebar's model status once
@@ -295,10 +311,12 @@ if go and text.strip():
 elif go:
     st.warning("Add some text or upload a document before generating questions.")
 
+# ---------------------------------------------------------------- results
 if "kept" in st.session_state:
     from qforge.answer_check import answers_agree
     kept, cands = st.session_state["kept"], st.session_state["cands"]
     st.markdown("## Results")
+    # summary row: language, sentences, candidates, kept, time
     st.markdown(
         "<div class='qf-flow'>"
         f"<div><b>{LANG_NAMES[st.session_state['lang']]}</b><span>detected language</span></div>"
@@ -315,10 +333,12 @@ if "kept" in st.session_state:
         direction = "rtl" if st.session_state["lang"] == "ar" else "auto"
         rtl = " class='qf-rtl'" if direction == "rtl" else ""   # Streamlit drops dir=, so a class too
         for i, r in enumerate(kept, 1):
+            # "verified" = the XLM-R reader found the same answer in the passage
             ra = r.get("reader_answer")
             verified = bool(ra and answers_agree(ra, r["answer"]))
             agree = "reader finds the same answer" if verified else "reader unsure"
             p = float(r["p_answerable"])
+            # the two labels under each question: answerability score (+ bar) and reader verdict
             chips = (f"<span class='qf-chip ok'>Answerable {p:.2f}"
                      f"<span class='qf-meter'><i style='width:{p * 100:.0f}%'></i></span></span>"
                      + ("<span class='qf-chip ok'>Answer verified by the reader</span>" if verified
@@ -338,10 +358,12 @@ if "kept" in st.session_state:
                         unsafe_allow_html=True,
                     )
     with tab_why:
+        # every candidate with the reason it was kept or removed (from study.reject_reason)
         df = pd.DataFrame(cands)
         if not df.empty:
             df["verdict"] = df.reason.fillna("good, not needed (duplicate or enough questions)")
             st.caption("Review every generated candidate and the reason it was accepted or removed.")
+            # how many candidates per reason, with a share bar
             counts = df.verdict.value_counts().rename_axis("reason").reset_index(name="candidates")
             counts["share"] = counts.candidates / counts.candidates.sum()
             st.dataframe(counts, hide_index=True, use_container_width=True, column_config={
@@ -350,6 +372,7 @@ if "kept" in st.session_state:
             st.dataframe(df[["verdict", "question", "answer", "sentence"]], hide_index=True,
                          use_container_width=True)
     with tab_export:
+        # download the questions as a worksheet, an answer key or a CSV
         st.caption("Printable sheets: questions with blank lines, and the answer key.")
         c1, c2, c3 = st.columns(3)
         c1.download_button("Questions (HTML)", worksheet_html(kept, False), "questions.html", "text/html",

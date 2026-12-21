@@ -5,14 +5,16 @@ Run:  python tools/build_demo_notebook.py
 import json
 from pathlib import Path
 
-CELLS = []
+CELLS = []   # the notebook, in order: (kind, source[, tags])
 
 
 def md(s):
+    """Add a markdown (text) cell."""
     CELLS.append(("markdown", s.strip("\n")))
 
 
 def code(s):
+    """Add a code cell."""
     CELLS.append(("code", s.strip("\n")))
 
 
@@ -33,6 +35,7 @@ The full pipeline (data, baselines, training, evaluation) is in `notebooks/Quest
 
 md("## 1. Setup")
 code(r"""
+# Colab: clone the repository, install the requirements, read the Kaggle secrets
 import os, sys, subprocess
 IN_COLAB = "google.colab" in sys.modules
 REPO = "https://github.com/JovaniBouKhalil/Top-Q.git"
@@ -61,6 +64,7 @@ for _m in [m for m in sys.modules if m == "qforge" or m.startswith("qforge.")]:
 
 md("## 2. Load the trained models\nThe LoRA adapter (2 MB) and the checker head (16 MB) come from the repository; the base models are downloaded once.")
 code(r"""
+# load the selected generator (T5Gemma 2 + multi_r4 LoRA), the XLM-R checker and the answer reader
 import time, json
 import pandas as pd
 import tensorflow as tf
@@ -84,6 +88,7 @@ LANG = {"en": "English", "fr": "Français", "ar": "العربية"}
 pd.set_option("display.max_colwidth", 110)
 
 
+# revise(): run study mode on a chapter and print the kept questions (optionally the rejected ones)
 def revise(chapter, n=6, show_rejected=False):
     text = study.text_from_pages([chapter])
     t0 = time.time()
@@ -102,6 +107,7 @@ def revise(chapter, n=6, show_rejected=False):
     return kept
 
 
+# one run per example chapter (English, French, Arabic)
 for name, chapter in examples.EXAMPLES.items():
     print("=" * 20, name, "=" * 20)
     revise(chapter)
@@ -109,11 +115,13 @@ for name, chapter in examples.EXAMPLES.items():
 
 md("## 4. Why some questions were rejected\nStudy mode drops questions whose answer is not in their own sentence, that give their answer away, that are vague (\"this structure\"), whose answer has the wrong type (not a number for *how many*), or that the checker finds unanswerable.")
 code(r"""
+# the Arabic example, with the table of rejected candidates and their reasons
 _ = revise(examples.EXAMPLES["العربية · جغرافيا"], n=5, show_rejected=True)
 """)
 
 md("## 5. Try your own chapter\nPaste a chapter between the triple quotes (English, French or Arabic), or set `UPLOAD = True` to upload a PDF / Word / text file.")
 code(r'''
+# your own chapter: edit CHAPTER, or set UPLOAD = True to upload a file
 UPLOAD = False
 CHAPTER = """
 The Transformer is a neural architecture for sequences that was introduced by Vaswani and colleagues in 2017.
@@ -139,6 +147,7 @@ _ = revise(CHAPTER, n=6, show_rejected=True)
 
 
 def build():
+    """Write the cells as a Colab notebook (GPU runtime, no outputs)."""
     nb = {"cells": [], "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "T4"},
                                    "kernelspec": {"display_name": "Python 3", "name": "python3"},
                                    "language_info": {"name": "python"}},

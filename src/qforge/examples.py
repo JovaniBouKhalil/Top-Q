@@ -1,6 +1,7 @@
 """Short example chapters (EN / FR / AR) used by the demo app and the Colab demo notebook.
 The NLP chapter is our own summary of the course's Week 12-13 topics (also in docs/demo_chapter_nlp.txt)."""
 
+# name shown in the app's example menu -> passage text (one paragraph per line)
 EXAMPLES = {
     "English · NLP (modern systems)": (
         'Modern NLP systems combine a language model with other components such as a retriever, external tools, memory and guardrails. Predictive NLP assigns a fixed label or score to an input, for example a sentiment class or a spam decision. Generative NLP produces new text, such as an answer, a summary or a piece of code. A generative language model writes text by predicting the next token, one token at a time. A decoding strategy then chooses which token to emit at each step. Greedy decoding is the simplest strategy: it always picks the token with the highest probability. Top-p sampling, also called nucleus sampling, keeps the smallest set of tokens whose cumulative probability reaches the threshold p and samples from that set. Fluent text is not always correct text, because next-token prediction does not check facts.\n'

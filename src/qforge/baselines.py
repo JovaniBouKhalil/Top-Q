@@ -22,30 +22,37 @@ from .text_utils import highlighted_sentence
 # ============================================================================
 # 1. Template baseline
 # ============================================================================
+# question word to use for each kind of answer, per language
 _WH = {
     "en": {"num": "How many", "date": "When", "name": "Who or what is", "other": "What"},
     "fr": {"num": "Combien", "date": "Quand", "name": "Qui ou qu'est-ce que", "other": "Qu'est-ce que"},
     "ar": {"num": "كم", "date": "متى", "name": "من أو ما هو", "other": "ما"},
 }
-_YEAR = re.compile(r"\b(1[0-9]{3}|20[0-9]{2})\b")
-_NUM = re.compile(r"\b\d[\d,.]*\b")
+_YEAR = re.compile(r"\b(1[0-9]{3}|20[0-9]{2})\b")     # a year 1000-2099 -> "When"
+_NUM = re.compile(r"\b\d[\d,.]*\b")                      # any number -> "How many"
+# a capitalised name that is not the first word of the sentence -> "Who or what is"
 _NAME = re.compile(r"(?<!^)(?<![.!?] )\b([A-Z\u00C0-\u00DD][\w\-]+(?: [A-Z\u00C0-\u00DD][\w\-]+)*)")
 
 
 def template_question(model_input, lang):
+    """Rule-based question for the highlighted sentence: returns (question, answer).
+
+    The first year / number / name found becomes the answer; it is removed from the
+    sentence and the matching WH-word is put in front."""
     sent = highlighted_sentence(model_input).rstrip(" .!?\u061F")
     wh = _WH[lang]
-    for kind, pattern in (("date", _YEAR), ("num", _NUM), ("name", _NAME)):
+    for kind, pattern in (("date", _YEAR), ("num", _NUM), ("name", _NAME)):   # try in this order
         m = pattern.search(sent)
         if m:
             answer = m.group(0)
-            rest = (sent[:m.start()] + sent[m.end():]).strip(" ,")
+            rest = (sent[:m.start()] + sent[m.end():]).strip(" ,")      # sentence without the answer
             q = f"{wh[kind]} {rest[0].lower() + rest[1:] if rest else ''}"
             break
     else:  # fall back: ask about the last three words
         words = sent.split()
         answer = " ".join(words[-3:])
         q = f"{wh['other']} {' '.join(words[:-3])}"
+    # question mark of the language: Arabic "؟", French " ?" (space before), English "?"
     q = q.strip() + ("؟" if lang == "ar" else " ?" if lang == "fr" else "?")
     return q, answer
 
@@ -53,7 +60,7 @@ def template_question(model_input, lang):
 # ============================================================================
 # 2. LSTM encoder-decoder with attention
 # ============================================================================
-START, END = "[start]", "[end]"
+START, END = "[start]", "[end]"   # markers added around every target so the decoder knows where to begin / stop
 
 
 def _standardize(text):
@@ -61,13 +68,17 @@ def _standardize(text):
     become their own tokens (Keras' default would delete them)."""
     import tensorflow as tf
     text = tf.strings.lower(text)
+    # drop the generator's prompt words: the LSTM gets the same passage, without them
     text = tf.strings.regex_replace(text, r"<hl>|generate question:", " ")
     text = tf.strings.regex_replace(text, "([?\u061F.,!;:()\"«»])", r" \1 ")
     return tf.strings.strip(text)
 
 
 class LSTMSeq2Seq:
+    """BiLSTM encoder + LSTM decoder with Luong attention, trained from scratch (baseline 2)."""
+
     def __init__(self, vocab_size=30000, enc_len=160, dec_len=40, emb_dim=128, units=256):
+        """vocab 30k words, passage cut to 160 words, output to 40 words, 128-d embeddings, 256 LSTM units."""
         self.vocab_size, self.enc_len, self.dec_len = vocab_size, enc_len, dec_len
         self.emb_dim, self.units = emb_dim, units
 
@@ -75,17 +86,19 @@ class LSTMSeq2Seq:
     def adapt(self, inputs, targets):
         """Learn the vocabulary from the TRAINING split only."""
         import keras
+        # two word-level vocabularies: one for the passages, one for the outputs
         self.src_vec = keras.layers.TextVectorization(self.vocab_size, standardize=_standardize,
                                                       output_sequence_length=self.enc_len)
         self.tgt_vec = keras.layers.TextVectorization(self.vocab_size, standardize=_standardize,
                                                       output_sequence_length=self.dec_len + 1)
         self.src_vec.adapt(list(inputs))
         self.tgt_vec.adapt([f"{START} {t} {END}" for t in targets])
-        self.tgt_vocab = self.tgt_vec.get_vocabulary()
+        self.tgt_vocab = self.tgt_vec.get_vocabulary()       # id -> word, used to decode
         self.start_id = self.tgt_vocab.index(START)
         self.end_id = self.tgt_vocab.index(END)
 
     def vectorize(self, inputs, targets=None):
+        """Texts -> padded word-id arrays (and the decoder input / expected output when targets are given)."""
         x = np.asarray(self.src_vec(list(inputs)))
         if targets is None:
             return x
@@ -102,10 +115,13 @@ class LSTMSeq2Seq:
         keras.utils.set_random_seed(SEED)
         enc_in = keras.Input((self.enc_len,), dtype="int32", name="encoder_tokens")
         dec_in = keras.Input((self.dec_len,), dtype="int32", name="decoder_tokens")
+        # --- encoder: embeddings -> bidirectional LSTM (128 units each way = 256)
         enc_emb = layers.Embedding(self.vocab_size, self.emb_dim)(enc_in)
         enc_out, fh, fc, bh, bc = layers.Bidirectional(
             layers.LSTM(self.units // 2, return_sequences=True, return_state=True, use_cudnn=use_cudnn))(enc_emb)
+        # final forward + backward states, joined, start the decoder
         state = [layers.Concatenate()([fh, bh]), layers.Concatenate()([fc, bc])]
+        # --- decoder: embeddings -> LSTM (256 units) initialised with the encoder state
         dec_emb = layers.Embedding(self.vocab_size, self.emb_dim)(dec_in)
         dec_out = layers.LSTM(self.units, return_sequences=True, use_cudnn=use_cudnn)(dec_emb, initial_state=state)
         # Padding (id 0) of the passage is masked so attention ignores it;
@@ -113,6 +129,7 @@ class LSTMSeq2Seq:
         enc_mask = keras.ops.not_equal(enc_in, 0)
         context = layers.Attention(name="luong_attention")(
             [dec_out, enc_out], mask=[None, enc_mask])   # query=decoder states, value=encoder states
+        # combine each decoder state with its attention context, then predict the next word
         h = layers.Concatenate()([dec_out, context])
         h = layers.Dense(self.units, activation="tanh")(h)
         h = layers.Dropout(0.2)(h)
@@ -124,6 +141,7 @@ class LSTMSeq2Seq:
         return self.model
 
     def fit(self, train, val, epochs=20, batch_size=64):
+        """Train with teacher forcing; early stopping on validation loss (patience 3)."""
         import keras
         (xtr, dtr), ytr = self.vectorize(train.input, train.target)
         (xva, dva), yva = self.vectorize(val.input, val.target)
@@ -139,16 +157,17 @@ class LSTMSeq2Seq:
         for b in range(0, len(x), batch_size):
             xb = x[b:b + batch_size]
             dec = np.zeros((len(xb), self.dec_len), dtype="int32")
-            dec[:, 0] = self.start_id
+            dec[:, 0] = self.start_id                      # every output starts with [start]
             done = np.zeros(len(xb), bool)
             for t in range(self.dec_len - 1):
                 logits = self.model.predict_on_batch([xb, dec])
-                nxt = np.asarray(logits)[:, t, :].argmax(-1)
-                nxt[done] = 0
+                nxt = np.asarray(logits)[:, t, :].argmax(-1)   # greedy: most likely next word
+                nxt[done] = 0                              # finished rows only get padding
                 dec[:, t + 1] = nxt
                 done |= nxt == self.end_id
                 if done.all():
                     break
+            # ids -> words, stopping at [end] / padding; glue "?" and <sep> back together
             for row in dec:
                 words = []
                 for i in row[1:]:

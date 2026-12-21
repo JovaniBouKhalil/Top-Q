@@ -33,12 +33,13 @@ from qforge import answerability, data, generator, metrics  # noqa: E402
 from qforge import config as C  # noqa: E402
 from qforge.evaluate import evaluate_system, save  # noqa: E402
 
-CONFIGS = {"multi_r8": 8, "multi_r4": 4, "en_r8": 8}
+CONFIGS = {"multi_r8": 8, "multi_r4": 4, "en_r8": 8}   # adapter name -> LoRA rank
 BATCH = 16
 log = lambda *a: print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 eval_val = data.load_split("eval", "validation")
 eval_test = data.load_split("eval", "test")
+# results of the GPU run (before the fix): reused for the baselines and for the speed column
 old_pred = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
 old_table = pd.read_csv(C.RESULTS / "test_metrics.csv")
 old_val = pd.read_csv(C.RESULTS / "validation_metrics.csv")
@@ -47,7 +48,7 @@ t4_speed = {**old_table.groupby("system").sec_per_question.first().to_dict(),
 
 clf = answerability.load()
 checker = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
-cpu = {}
+cpu = {}   # CPU seconds per question of each system
 
 
 def replay(system):
@@ -57,6 +58,7 @@ def replay(system):
 
 
 def run(name, fn, ev, rows, frames):
+    """Evaluate one system, keep the T4 speed in the table and log its ROUGE-L / empty-answer rate."""
     t = time.time()
     df, r = evaluate_system(name, fn, ev, checker)
     cpu[name] = (time.time() - t) / len(ev)
@@ -68,9 +70,11 @@ def run(name, fn, ev, rows, frames):
 
 
 def t5_fn(model):
+    """A T5Gemma 2 model as a system for evaluate_system."""
     return lambda inputs, langs: generator.generate(model, inputs, batch_size=BATCH)
 
 
+# load the three adapters once (with the <eos> fix built in)
 models = {}
 for n, rank in CONFIGS.items():
     models[n] = generator.load_adapter(n, rank=rank, model=generator.text_only_model())
@@ -86,7 +90,7 @@ log("selected on validation ROUGE-L:", BEST)
 
 # ---- 5. test set --------------------------------------------------------------
 test_rows, test_frames = [], []
-for s in ["template", "bilstm_attention"]:
+for s in ["template", "bilstm_attention"]:        # baselines: same outputs, re-scored
     run(s, replay(s), eval_test, test_rows, test_frames)
 for n in CONFIGS:
     run(f"t5gemma2_{n}_greedy", t5_fn(models[n]), eval_test, test_rows, test_frames)
@@ -97,6 +101,7 @@ test_table = save(test_rows, test_frames, "test")
 pred_test = pd.concat(test_frames)
 best_sys = f"t5gemma2_{BEST}_greedy"
 
+# test comparison figure (same as the notebook)
 order = list(test_table[test_table.lang == "all"].system)
 fig, axes = plt.subplots(1, 3, figsize=(17, 4.5), sharey=True)
 for ax, metric, title in zip(axes, ["chrF", "rougeL", "answerable"],
@@ -108,6 +113,7 @@ plt.tight_layout(); plt.savefig(C.FIGURES / "test_comparison.png", dpi=150); plt
 
 # ---- 5.1 paired bootstrap -----------------------------------------------------
 def paired_diff(a, b, metric="rougeL", n=1000):
+    """Mean difference a - b on the same inputs, with a 95 % paragraph-bootstrap interval."""
     A = pred_test[pred_test.system == a].set_index("input")[[metric, "context"]]
     B = pred_test[pred_test.system == b].set_index("input")[metric]
     d = (A[metric] - B.loc[A.index]).values
@@ -138,6 +144,7 @@ plt.tight_layout(); plt.savefig(C.FIGURES / "risk_coverage.png", dpi=150); plt.c
 
 # ---- 7. error tags ----------------------------------------------------------------
 def tags(r):
+    """Error tags of one generated question (['ok'] if none)."""
     t = []
     if not r.well_formed: t.append("malformed")
     if r.answer_leak: t.append("leak")
@@ -163,6 +170,7 @@ v1 = v1[v1.lang == "all"].set_index("system")[keep]
 v2 = test_table[test_table.lang == "all"].set_index("system")[keep]
 v1.add_suffix("_v1").join(v2.add_suffix("_v2"), how="inner").to_csv(C.RESULTS / "v1_vs_v2.csv")
 
+# empty-answer rate per system, after and before the fix (74 % -> 0.3 % for multi_r4)
 empty = {s: float((d.answer.str.strip() == "").mean()) for s, d in pred_test.groupby("system")}
 with open(C.RESULTS / "cpu_reevaluation.json", "w", encoding="utf-8") as f:
     json.dump(dict(selected=BEST, spearman=spear, empty_answer_rate=empty,

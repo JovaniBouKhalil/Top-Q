@@ -18,15 +18,18 @@ import pandas as pd  # noqa: E402
 from qforge import config as C  # noqa: E402
 from qforge import metrics, study  # noqa: E402
 
+# saved test predictions of the selected model (no model needed)
 pred = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
 info = json.load(open(C.RESULTS / "cpu_reevaluation.json"))
 system = f"t5gemma2_{info['selected']}_greedy"
 d = pred[pred.system == system].copy()
 d["answer"] = d.answer.map(study.clean_answer)
+# the verdict study mode would give: a rejection reason, "checker: not answerable", or "kept"
 d["reason"] = [study.reject_reason(q, a, w, s) or ("checker: not answerable" if p < 0.5 else "kept")
                for q, a, w, s, p in zip(d.question, d.answer, d.window, d.sentence, d.p_answerable)]
 d["kept"] = d.reason == "kept"
 
+# mean metrics of kept vs dropped questions, for all languages and per language
 cols = ["rougeL", "answer_grounded", "well_formed", "answer_leak", "relevance", "p_answerable"]
 rows = []
 for lang, part in [("all", d)] + list(d.groupby("lang")):
@@ -37,6 +40,7 @@ for lang, part in [("all", d)] + list(d.groupby("lang")):
 table = pd.DataFrame(rows)
 table.to_csv(C.RESULTS / "study_filter.csv", index=False)
 
+# share of questions removed for each reason, per language
 reasons = d.groupby(["lang", "reason"]).size().unstack(fill_value=0)
 reasons = (reasons.T / d.groupby("lang").size()).T.round(3)
 reasons.to_csv(C.RESULTS / "study_filter_reasons.csv")

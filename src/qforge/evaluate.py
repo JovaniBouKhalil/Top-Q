@@ -15,28 +15,31 @@ def evaluate_system(name, generate_fn, eval_df, checker=None):
 
     Returns (per-row DataFrame, summary rows per language + 'all')."""
     t0 = time.time()
-    preds = generate_fn(list(eval_df.input), list(eval_df.lang))
-    seconds = time.time() - t0
+    preds = generate_fn(list(eval_df.input), list(eval_df.lang))   # run the system on every input
+    seconds = time.time() - t0                                    # for the speed column
     df = eval_df.copy()
     df["question"] = [q for q, _ in preds]
     df["answer"] = [a for _, a in preds]
     df["window"] = df.input.map(window_text)
     if checker is not None:
+        # the XLM-R checker scores every generated question against its passage window
         df["p_answerable"] = checker(list(df.question), list(df.window))
         df["answerable"] = (df.p_answerable >= 0.5).astype(float)
     rows = []
+    # one summary row for all languages together, then one per language
     for lang, part in [("all", df)] + list(df.groupby("lang")):
         part, corpus = score_predictions(part)
         s = summarize(part, corpus)
         s.update(system=name, lang=lang, sec_per_question=seconds / len(df))
         rows.append(s)
         if lang == "all":
-            df = part
+            df = part          # keep the per-question scores computed on the full set
     df["system"] = name
     return df, rows
 
 
 def save(all_rows, per_row_frames, tag):
+    """Write results/{tag}_metrics.csv (summary table) and results/{tag}_predictions.jsonl (every question)."""
     RESULTS.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(all_rows)
     cols = ["system", "lang", "n", "BLEU", "chrF", "rougeL", "rougeL_ci", "answerable", "relevance",
@@ -49,6 +52,7 @@ def save(all_rows, per_row_frames, tag):
 
 
 def save_json(obj, name):
+    """Write any dict / list to results/<name> as readable JSON."""
     RESULTS.mkdir(parents=True, exist_ok=True)
     with open(RESULTS / name, "w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2, ensure_ascii=False, default=float)

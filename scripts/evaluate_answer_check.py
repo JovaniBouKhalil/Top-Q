@@ -23,8 +23,8 @@ from qforge import answer_check as AC  # noqa: E402
 from qforge import answerability, study  # noqa: E402
 from qforge import config as C  # noqa: E402
 
-clf = answerability.load()
-reader = AC.AnswerReader()
+clf = answerability.load()          # XLM-R answerability checker
+reader = AC.AnswerReader()          # XLM-R extractive reader (the answer check)
 rng = np.random.default_rng(C.SEED)
 out = {}
 
@@ -33,15 +33,18 @@ pred = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
 system = f"t5gemma2_{json.load(open(C.RESULTS / 'cpu_reevaluation.json'))['selected']}_greedy"
 d = pred[pred.system == system].copy()
 d["answer"] = d.answer.map(study.clean_answer)
+# questions the study filter keeps: no rule-based rejection and P(answerable) >= 0.5
 d["kept"] = [study.reject_reason(q, a, w, s) is None and p >= 0.5
              for q, a, w, s, p in zip(d.question, d.answer, d.window, d.sentence, d.p_answerable)]
 k = d[d.kept].copy()
-chk = reader.check(list(k.question), list(k.window), list(k.answer))
+chk = reader.check(list(k.question), list(k.window), list(k.answer))   # (span read, rejected?)
 k["found"] = [f for f, _ in chk]
 k["agree"] = [not r for _, r in chk]
+# token F1 of the model's answer, and of the reader's span, against the human answers
 k["answer_f1"] = [max(AC.token_f1(a, g) for g in gs) if len(gs) else 0.0 for a, gs in zip(k.answer, k.answers)]
 k["reader_f1"] = [max(AC.token_f1(f, g) for g in gs) if len(gs) else 0.0 for f, gs in zip(k.found, k.answers)]
 flag, ok = k[~k.agree], k[k.agree]
+# bootstrap 95 % CI of the ROUGE-L difference accepted - flagged
 boot = [rng.choice(ok.rougeL.values, len(ok)).mean() - rng.choice(flag.rougeL.values, len(flag)).mean()
         for _ in range(1000)]
 out["test"] = {
@@ -57,10 +60,11 @@ out["test_flagged_examples"] = flag.sample(min(12, len(flag)), random_state=0)[
     ["lang", "question", "answer", "found"]].to_dict("records")
 
 # ---- B. human ratings ---------------------------------------------------------
-S = ["fluency", "relevance", "answerable"]
+S = ["fluency", "relevance", "answerable"]   # the three human criteria
 
 
 def rated(folder, names):
+    """Mean human score of every item over the raters' Excel sheets of one round."""
     frames = []
     for n in names:
         f = ROOT / "results" / folder / f"{n}.xlsx"
@@ -90,6 +94,7 @@ r2 = r2[r2.system != "template"].copy()
 r2["window"] = [next((t for t in texts if s[:40] in t), s) for s in r2.sentence]
 
 out["human"] = {}
+# for each round: human scores of the model questions the reader accepts vs flags
 for name, r, scale in (("round1_1to3", r1, 3), ("round2_1to5", r2, 5)):
     chk = reader.check(list(r.question), list(r.window), list(r.answer))
     r["found"] = [f for f, _ in chk]

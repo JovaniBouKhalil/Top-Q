@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 R = ROOT / "results"
 
 cpu = json.loads((R / "cpu_reevaluation.json").read_text(encoding="utf-8"))
-SEL = cpu["selected"]
+SEL = cpu["selected"]                       # the adapter selected on validation (multi_r4)
 val = pd.read_csv(R / "validation_metrics.csv")
 test = pd.read_csv(R / "test_metrics.csv")
+# result-file system name -> name shown on the slides
 SYSTEMS = {
     "template": "Template",
     "bilstm_attention": "BiLSTM",
@@ -23,23 +24,26 @@ SYSTEMS = {
     "t5gemma2_multi_r4_sample4_rerank": "multi_r4 + rerank",
 }
 test = test[test.system.isin(SYSTEMS)]
-metrics = {}
+metrics = {}                                # slide name -> language -> metrics
 for r in test.itertuples():
     metrics.setdefault(SYSTEMS[r.system], {})[r.lang] = {
         k: round(float(getattr(r, k)), 4) for k in
         ["BLEU", "chrF", "rougeL", "answerable", "answer_grounded", "answer_leak",
          "well_formed", "sec_per_question"]} | {"rougeL_ci": r.rougeL_ci}
 
+# share of empty questions / answers per system
 pred = pd.read_json(R / "test_predictions.jsonl", lines=True)
 empty = {SYSTEMS[s]: {"question": round(float((g.question.str.strip() == "").mean()), 4),
                       "answer": round(float((g.answer.str.strip() == "").mean()), 4)}
          for s, g in pred.groupby("system") if s in SYSTEMS}
 
+# paired-bootstrap differences quoted on the slides (vs template, vs rerank, vs rank 8)
 boot = pd.read_csv(R / "paired_bootstrap.csv")
 b = boot[(boot.b == "template") & (boot.metric == "rougeL")].iloc[0]
 rr = boot[(boot.b == "t5gemma2_multi_r4_sample4_rerank") & (boot.metric == "rougeL")].iloc[0]
 r48 = boot[(boot.b == "t5gemma2_multi_r8_greedy") & (boot.metric == "rougeL")].iloc[0]
 
+# checker, Mars probe, the first run (v1), training table and dataset summary
 checker = pd.read_csv(R / "checker_metrics.csv", index_col=0)
 probe = pd.read_csv(R / "checker_mars_probe.csv", index_col=0)
 v1 = pd.read_csv(R / "v1_question_first" / "test_metrics.csv")
@@ -49,6 +53,7 @@ v1_main = v1_pred[v1_pred.system == "t5gemma2_multi_r8_greedy"]
 train = pd.read_csv(R / "generator_training.csv").set_index("config")
 summary = pd.read_csv(ROOT / "data" / "processed" / "dataset_summary.csv")
 
+# everything the deck shows, in one JSON file
 out = {
     "metrics": metrics,
     "empty": empty,

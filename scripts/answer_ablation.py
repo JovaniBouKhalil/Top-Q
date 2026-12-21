@@ -22,11 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # so "import qforge" works
 from qforge import answerability  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-ABLATION_MIN_DROP = 0.1
+ABLATION_MIN_DROP = 0.1   # a drop of P(answerable) smaller than this = "the answer was not needed"
 
 
 def remove_answer(window, answer):
@@ -36,6 +36,7 @@ def remove_answer(window, answer):
 
 
 def auroc(pos, neg):
+    """AUROC = probability that a random positive scores higher than a random negative (ties count half)."""
     pos, neg = np.asarray(pos), np.asarray(neg)
     return float(((pos[:, None] > neg[None, :]).mean() + 0.5 * (pos[:, None] == neg[None, :]).mean()))
 
@@ -43,10 +44,11 @@ def auroc(pos, neg):
 def wrong_span(sentence, answer, rng):
     """A span of the sentence as long as the answer that does not overlap it."""
     words, a = sentence.split(), answer.split()
-    n = max(1, min(len(a), 6))
-    start = sentence.find(answer)
+    n = max(1, min(len(a), 6))                       # same number of words as the answer (max 6)
+    start = sentence.find(answer)                    # word position of the real answer
     a_lo = len(sentence[:start].split()) if start >= 0 else -1
     a_hi = a_lo + len(a)
+    # every start position whose span does not touch the real answer
     options = [i for i in range(len(words) - n + 1) if i + n <= a_lo or i >= a_hi]
     if not options:
         return None
@@ -55,9 +57,10 @@ def wrong_span(sentence, answer, rng):
 
 
 def main(n_per_lang=100):
+    """Run the ablation on n_per_lang gold test questions per language and write the JSON."""
     rng = random.Random(0)
     rows = [json.loads(l) for l in open(ROOT / "data/processed/gen_test.jsonl", encoding="utf-8")]
-    picked = []
+    picked = []                                      # (gold row, wrong span of the same sentence)
     for lang in ("en", "fr", "ar"):
         pool = [r for r in rows if r["lang"] == lang and r["answer"] in r["context"]]
         rng.shuffle(pool)
@@ -70,10 +73,11 @@ def main(n_per_lang=100):
     clf = answerability.load()
     P = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
     qs = [r["question"] for r, _ in picked]
-    full = P(qs, [r["context"] for r, _ in picked])
-    no_gold = P(qs, [remove_answer(r["context"], r["answer"]) for r, _ in picked])
-    no_wrong = P(qs, [remove_answer(r["context"], w) for r, w in picked])
+    full = P(qs, [r["context"] for r, _ in picked])                                  # passage intact
+    no_gold = P(qs, [remove_answer(r["context"], r["answer"]) for r, _ in picked])   # real answer deleted
+    no_wrong = P(qs, [remove_answer(r["context"], w) for r, w in picked])            # wrong span deleted
     drop_gold, drop_wrong = full - no_gold, full - no_wrong
+    # if the checker understood answers, drop_gold would be much larger than drop_wrong (AUROC near 1)
     langs = np.array([r["lang"] for r, _ in picked])
     out = {"n": len(picked), "min_drop": ABLATION_MIN_DROP,
            "auroc_drop": auroc(drop_gold, drop_wrong),
@@ -88,7 +92,7 @@ def main(n_per_lang=100):
         out["by_lang"][lang] = {"n": int(m.sum()), "auroc_drop": auroc(drop_gold[m], drop_wrong[m]),
                                 "wrong_caught": float((drop_wrong[m] < ABLATION_MIN_DROP).mean()),
                                 "right_rejected": float((drop_gold[m] < ABLATION_MIN_DROP).mean())}
-    for t in (0.05, 0.1, 0.15, 0.2, 0.3):
+    for t in (0.05, 0.1, 0.15, 0.2, 0.3):                # the same rates at other thresholds
         out[f"at_{t}"] = {"wrong_caught": float((drop_wrong < t).mean()),
                           "right_rejected": float((drop_gold < t).mean())}
     (ROOT / "results/answer_ablation.json").write_text(json.dumps(out, indent=2))

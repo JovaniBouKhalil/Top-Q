@@ -32,9 +32,10 @@ import pandas as pd  # noqa: E402
 
 from qforge import config as C  # noqa: E402
 
-OUT = C.RESULTS / "human_eval"
-RATERS = {"A": ["Jovani", "Ziad"], "B": ["Ralph", "Matteo"]}
-SCORES = ["fluency", "relevance", "answerable"]
+OUT = C.RESULTS / "human_eval"                                # round-1 sheets and key
+RATERS = {"A": ["Jovani", "Ziad"], "B": ["Ralph", "Matteo"]}  # two raters per half
+SCORES = ["fluency", "relevance", "answerable"]               # the three criteria
+# definition of every score, written on the first sheet of each Excel file
 GUIDE = [
     ("fluency", "3 = correct, natural question · 2 = understandable with small errors · 1 = broken or not a question"),
     ("relevance", "3 = asks about the passage's key content · 2 = about the passage but minor / vague · 1 = off-topic"),
@@ -44,6 +45,7 @@ GUIDE = [
 
 
 def make(pred=None, best=None):
+    """Round 1: pick 10 test passages per language, write the blinded Excel sheets and the key."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -51,24 +53,27 @@ def make(pred=None, best=None):
     if pred is None:
         pred = pd.read_json(C.RESULTS / "test_predictions.jsonl", lines=True)
         best = "t5gemma2_" + json.load(open(C.RESULTS / "cpu_reevaluation.json"))["selected"] + "_greedy"
-    systems = ["template", best]
+    systems = ["template", best]                  # baseline vs selected model
     test = pred[pred.system == best]
     items = []
     for lang in C.LANGS:
+        # the same 10 passages for both systems
         ids = test[test.lang == lang].input.sample(10, random_state=C.SEED)
         for s in systems:
             d = pred[(pred.system == s) & pred.input.isin(ids)]
             items += [dict(lang=lang, system=s, passage=r.window, question=r.question, answer=r.answer)
                       for r in d.itertuples()]
-    df = pd.DataFrame(items).sample(frac=1, random_state=C.SEED).reset_index(drop=True)
+    df = pd.DataFrame(items).sample(frac=1, random_state=C.SEED).reset_index(drop=True)   # shuffle (blind)
     df["item"] = np.arange(1, len(df) + 1)
     df["half"] = np.where(df.index % 2 == 0, "A", "B")
     OUT.mkdir(parents=True, exist_ok=True)
+    # the key (which system wrote which item) stays with us, not in the raters' sheets
     df[["item", "half", "lang", "system"]].to_csv(OUT / "key.csv", index=False)
 
     for half, names in RATERS.items():
         part = df[df.half == half]
         for name in names:
+            # sheet "rate": one row per item, the 3 score cells only accept 1, 2 or 3
             wb = Workbook(); ws = wb.active; ws.title = "rate"
             head = ["item", "passage", "question", "answer"] + SCORES
             ws.append(head)
@@ -87,6 +92,7 @@ def make(pred=None, best=None):
             for c in ws["E"][1:] + ws["F"][1:] + ws["G"][1:]:
                 c.fill = PatternFill("solid", fgColor="FFF6DD")
             ws.freeze_panes = "B2"
+            # sheet "how to rate": instructions and score definitions
             g = wb.create_sheet("how to rate", 0)
             g.append([f"Hi {name}! Rate each generated question 1, 2 or 3 in the yellow cells (sheet 'rate')."])
             g.append(["Do not discuss with the other raters. Some questions are from a simple template, some from the model; "
@@ -100,11 +106,13 @@ def make(pred=None, best=None):
 
 
 def kappa(a, b):
+    """Quadratic-weighted Cohen's kappa between two raters on a 1-3 scale (agreement beyond chance)."""
     from sklearn.metrics import cohen_kappa_score
     return float(cohen_kappa_score(a, b, weights="quadratic", labels=[1, 2, 3]))
 
 
 def summarize():
+    """Round 1: read the filled sheets, average per system / language, kappa, Mann-Whitney test."""
     key = pd.read_csv(OUT / "key.csv")
     frames = []
     for half, names in RATERS.items():
@@ -117,13 +125,13 @@ def summarize():
             frames.append(d)
     if not frames:
         return
-    r = pd.concat(frames).merge(key, on="item")
+    r = pd.concat(frames).merge(key, on="item")       # un-blind: add the system of every item
     # average the raters of each item first, so items rated twice do not count double
     items = r.groupby(["item", "system", "lang"])[SCORES].mean().reset_index()
     means = items.groupby(["system", "lang"])[SCORES].mean().round(2)
     overall = items.groupby("system")[SCORES].mean().round(2)
     overall["n_items"] = items.groupby("system").size()
-    agree = {}
+    agree = {}                                        # kappa of the two raters of each half
     for half, (a, b) in RATERS.items():
         x = r[r.rater == a].set_index("item"); y = r[r.rater == b].set_index("item")
         common = x.index.intersection(y.index)
@@ -134,6 +142,7 @@ def summarize():
     systems = sorted(items.system.unique())
     test = {}
     if len(systems) == 2:
+        # is the model's score different from the template's? (Mann-Whitney U, p-value)
         a, b = (items[items.system == x] for x in systems)
         test = {sc: round(float(mannwhitneyu(a[sc], b[sc]).pvalue), 4) for sc in SCORES}
     agree = dict(kappa=agree, mannwhitney_p=test)
@@ -148,7 +157,7 @@ def summarize():
 # Round 2: computer-engineering passages, 1-5 scale, every rater rates everything
 # ---------------------------------------------------------------------------
 OUT_CE = C.RESULTS / "human_eval_ce"
-RATERS_CE = ["Jovani", "Ziad", "Ralph", "Matteo"]
+RATERS_CE = ["Jovani", "Ziad", "Ralph", "Matteo"]   # everyone rates every item
 CE_TITLES = r"comput|transistor|semicond|circuit|data_compression|processor|software|electron|network|digital"
 GUIDE_CE = [
     ("fluency", "5 = perfect, natural question · 4 = small slip · 3 = understandable but awkward · "
@@ -162,6 +171,7 @@ GUIDE_CE = [
 
 
 def make_ce(n_passages=10):
+    """Round 2: one key sentence per computer-engineering passage, template vs model, blinded sheets."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -174,6 +184,7 @@ def make_ce(n_passages=10):
     passages = json.load(open(C.ROOT / "data" / "human_eval_ai_passages.json", encoding="utf-8"))[:n_passages]
     inputs = []
     for ps in passages:
+        # the sentence study mode would pick first
         spans, chosen = study.pick_sentences(ps["text"], 1, oversample=1.0)
         inputs.append(build_input(ps["text"], spans, chosen[0]))
     model = generator.load_adapter(sel, rank=int(sel.split("_r")[1]), model=generator.text_only_model())
@@ -181,6 +192,7 @@ def make_ce(n_passages=10):
     qa = generator.generate(model, inputs)
     clf = answerability.load()
     rows = []
+    # one model item and one template item per passage, about the same sentence
     for ps, x, (q, a) in zip(passages, inputs, qa):
         w, sent = window_text(x), highlighted_sentence(x)
         a = study.clean_answer(a)
@@ -229,6 +241,7 @@ def make_ce(n_passages=10):
 
 
 def summarize_ce():
+    """Round 2: mean scores per system, Mann-Whitney p-values, mean pairwise kappa of all raters."""
     from itertools import combinations
 
     from scipy.stats import wilcoxon
@@ -259,6 +272,7 @@ def summarize_ce():
             pairs[sc] = round(float(mannwhitneyu(x, y).pvalue), 4)
     kap = {}
     raters = sorted(r.rater.unique())
+    # kappa for every pair of raters, then the mean, per criterion
     for sc in SCORES:
         vals = []
         for a, b in combinations(raters, 2):
@@ -298,6 +312,7 @@ def make_final(per_passage=2):
     passages = json.load(open(C.ROOT / "data" / "human_eval_ai_passages.json", encoding="utf-8"))
     passages = [(p["topic"], p["text"]) for p in passages] + [(f"demo · {k}", v) for k, v in examples.EXAMPLES.items()]
     rows = []
+    # run the full study mode (as in the app) and keep up to 2 questions per passage
     for title, text in passages:
         text = study.text_from_pages([text])
         kept, _ = study.study_questions(text, per_passage, lambda xs: generator.generate_candidates(model, xs, k=0),
@@ -312,6 +327,7 @@ def make_final(per_passage=2):
     OUT_FINAL.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT_FINAL / "key.csv", index=False)
 
+    # one sheet: answer correct? (yes / partly / no), fluency and relevance 1-5, comment
     wb = Workbook(); ws = wb.active; ws.title = "check"
     head = ["item", "topic", "passage", "question", "answer", "answer correct?", "fluency", "relevance", "comment"]
     ws.append(head)
@@ -364,6 +380,7 @@ def summarize_final(path=None):
 
 
 if __name__ == "__main__":
+    # python scripts/human_eval.py <command>  (default: make)
     {"make": make, "summarize": summarize, "make_ce": make_ce, "summarize_ce": summarize_ce,
      "make_final": make_final, "summarize_final": summarize_final}[
         sys.argv[1] if len(sys.argv) > 1 else "make"]()

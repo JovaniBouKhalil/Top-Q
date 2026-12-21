@@ -28,6 +28,7 @@ from qforge import answerability  # noqa: E402
 
 
 def load_split(name):
+    """Generator examples of a split with the 3-sentence window around their answer."""
     rows = [json.loads(l) for l in open(ROOT / f"data/processed/gen_{name}.jsonl", encoding="utf-8")]
     rows = [r for r in rows if r["answer"] and r["answer"] in r["context"]]
     for r in rows:
@@ -36,13 +37,15 @@ def load_split(name):
 
 
 def examples(rows, tok):
+    """Encoded inputs and (start, end) labels; rows whose answer was cut off by truncation are dropped."""
     x = AC.encode([r["question"] for r in rows], [r["window"] for r in rows])
     y = AC.span_labels(x["token_ids"], [r["answer"] for r in rows], tok)
-    keep = np.where(y[:, 0] >= 0)[0]
+    keep = np.where(y[:, 0] >= 0)[0]                 # -1 = answer not found in the tokens
     return {k: v[keep] for k, v in x.items()}, y[keep], [rows[i] for i in keep]
 
 
 def wrong_span(sentence, answer, rng):
+    """A span of the sentence as long as the answer that does not overlap it (a realistic wrong answer)."""
     words, a = sentence.split(), answer.split()
     n = max(1, min(len(a), 6))
     start = sentence.find(answer)
@@ -69,6 +72,7 @@ def agreement(reader, rows, seed=0):
 
 
 def rates(ag, t):
+    """At threshold t: (share of right answers rejected, share of wrong answers caught)."""
     right_rej = np.mean([(not a["gold"]) and a["conf"] >= t for a in ag])
     ws = [a for a in ag if a["wrong"] is not None]
     caught = np.mean([(not a["wrong"]) and a["conf"] >= t for a in ws])
@@ -76,6 +80,7 @@ def rates(ag, t):
 
 
 def main():
+    """Train the reader, choose its threshold on validation, evaluate on test, save everything."""
     import keras
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=2)
@@ -92,9 +97,10 @@ def main():
     xva, yva, val = examples(val, tok)
     print(f"train {len(ytr)}  validation {len(yva)}  test rows {len(test)}", flush=True)
 
-    steps = int(np.ceil(len(ytr) / args.batch)) * args.epochs
+    steps = int(np.ceil(len(ytr) / args.batch)) * args.epochs   # total steps for the warm-up + cosine schedule
     model = AC.build_reader(lr=args.lr, total_steps=steps)
     t0 = time.time()
+    # two targets: the start token and the end token of the answer
     hist = model.fit(xtr, [ytr[:, 0], ytr[:, 1]], validation_data=(xva, [yva[:, 0], yva[:, 1]]),
                      epochs=args.epochs, batch_size=args.batch, shuffle=True, verbose=2)
     AC.save(model)
@@ -106,6 +112,7 @@ def main():
     table = {t: rates(ag_val, t) for t in grid}
     best = min((t for t in grid if table[t][0] <= 0.03), default=0.9)
 
+    # test: exact match / F1 of the reader and the rates at the chosen threshold, per language
     ag = agreement(reader, test)
     found = [a["found"] for a in ag]
     res = {"n_train": int(len(ytr)), "epochs": args.epochs, "train_minutes": round((time.time() - t0) / 60, 1),

@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from qforge import study  # noqa: E402
 
+# a short biology chapter with filler sentences, a question, numbers, a date and a name
 CHAPTER = (
     "In this chapter we will see how cells produce energy. "
     "Cellular respiration is defined as the process by which cells break down glucose to release energy. "
