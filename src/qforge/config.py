@@ -68,7 +68,7 @@ CONTEXT_CHARS = 900
 # ----------------------------------------------------------------------------
 GEN_PRESET = "t5gemma2_270m_270m"   # KerasHub name: 270M encoder + 270M decoder
 GEN_ENC_LEN = 320      # covers > 95 % of inputs (see notebook EDA)
-GEN_DEC_LEN = 64       # "question ... <sep> answer ..." targets are short
+GEN_DEC_LEN = 64       # "answer <sep> question" targets are short
 GEN_BATCH = 8          # examples per training step (fits a free T4 GPU)
 GEN_LR = 2e-4          # AdamW learning rate for the LoRA weights
 GEN_EPOCHS = 1         # one pass over the training set
@@ -85,4 +85,4 @@ CLS_EPOCHS = 3         # at most 3 epochs (early stopping)
 
 # Special markers used in the generator input / output
 HL = "<hl>"            # surrounds the answer-bearing sentence
-SEP = " <sep> "        # separates the generated question from its answer
+SEP = " <sep> "        # separates the generated answer from its question

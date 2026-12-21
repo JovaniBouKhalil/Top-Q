@@ -104,7 +104,7 @@ Study mode also prefers sentences and answers built on the chapter's **key terms
 ### Answer check (does the passage give the answer we show?)
 The raters' main complaint about the model was not wording but **wrong answers**, e.g. *"What is the main protocol on the Internet?"* shown with *"routing packets between different networks"* while the sentence says *IP*. The checker cannot see this: it judges whether the passage is about the question, not where the answer is. Deleting the answer from the passage barely changes its score (AUROC 0.47, `scripts/answer_ablation.py`).
 
-So a second XLM-R base was fine-tuned with LoRA (r16) as an **extractive reader** on the training questions (5,699, EN/FR/AR, the 3-sentence windows study mode uses; 2 epochs, 84 min on CPU; `scripts/train_answer_head.py`). Study mode drops a question when the reader confidently (P(span) ≥ 0.4, chosen on validation) finds an answer that shares no word with the shown one: round-trip consistency (Alberti et al., 2019). A frozen-encoder head was tried first and read too poorly (F1 0.28).
+So a second XLM-R base was fine-tuned with LoRA (r16) as an **extractive reader** on the training questions (5,699, EN/FR/AR, 3-sentence windows: the answer's sentence and its neighbours; study mode gives it the generator's longer window, up to about 900 characters; 2 epochs, 84 min on CPU; `scripts/train_answer_head.py`). Study mode drops a question when the reader confidently (P(span) ≥ 0.4, chosen on validation) finds an answer that shares no word with the shown one: round-trip consistency (Alberti et al., 2019). A frozen-encoder head was tried first and read too poorly (F1 0.28).
 
 | Test (gold questions) | EN | FR | AR | all |
 |---|---|---|---|---|

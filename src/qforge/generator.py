@@ -18,7 +18,7 @@ vision tower and copies the text weights: ~40 % fewer parameters and no
 dummy image going through the vision encoder at every step (much faster on CPU).
 
 LoRA (Hu et al., 2021): every query / value projection W stays frozen and
-learns a low-rank update  W_eff = W + B.A  (rank r).  Only ~0.3-0.6 % of
+learns a low-rank update  W_eff = W + B.A  (rank r).  Only ~0.1-0.2 % of
 the weights are trained, which fits a free Colab T4 and gives small adapter
 files (a few MB) that we can commit instead of the full model.
 """

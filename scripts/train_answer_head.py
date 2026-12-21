@@ -1,7 +1,7 @@
 """Fine-tune and evaluate the answer-check reader (src/qforge/answer_check.py).
 
 1. Build (question, 3-sentence window, answer span) examples from the
-   generator's train / validation / test splits (the window study mode uses).
+   generator's train / validation / test splits (study mode uses a longer window).
 2. Fine-tune XLM-R base + LoRA r16 + span head (2 epochs, warmup + cosine).
 3. Validation: pick the confidence threshold that rejects at most 3 % of the
    gold answers while catching as many wrong answers as possible

@@ -10,8 +10,8 @@ Here a second XLM-R base is fine-tuned as an extractive reader (SQuAD-style):
     <s> question </s></s> window </s>  ->  XLM-R + LoRA (r16)  ->  Dense(2)
                                        ->  start / end logits over window tokens
 
-trained on the generator's training questions (EN / FR / AR) with the same
-3-sentence windows study mode uses. In study mode the span it reads is compared
+trained on the generator's training questions (EN / FR / AR) with 3-sentence windows
+(study mode gives it up to ~900 characters). In study mode the span it reads is compared
 with the answer the generator wrote; if they share no word and the reader is
 confident, the question asks for something else and is dropped. This is the
 "round-trip consistency" filter used to clean synthetic QA data (Alberti et al.,
@@ -37,7 +37,7 @@ MIN_CONFIDENCE = 0.4          # reject only when the reader is this sure (valida
 # data
 # ---------------------------------------------------------------------------
 def answer_window(context, answer_start):
-    """The sentence holding the answer with one sentence on each side (as in study mode)."""
+    """The sentence holding the answer with one sentence on each side (used for training)."""
     sp = split_sentences(context)            # list of (start, end) character spans
     if not sp:
         return context
