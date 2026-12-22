@@ -1,0 +1,18 @@
+# Exact versions tested with the website
+keras==3.16.0
+keras-hub==0.34.1
+jax==0.10.2
+tensorflow-cpu==2.22.0
+grain==0.2.19
+numpy==2.4.6
+pandas==3.1.2
+h5py==3.14.0
+sentencepiece==0.2.3
+tokenizers==1.0.0
+sacrebleu==2.6.0
+rouge_score==0.1.2
+pypdf==7.4.2
+python-docx==1.2.0
+starlette==1.11.0
+uvicorn==0.58.0
+huggingface_hub==2.8.0

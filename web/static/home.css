@@ -1,0 +1,46 @@
+/* The start page: calm opening, a working example, then the short report. */
+body { background: var(--bg); font: 400 1.1rem/1.6 "Public Sans", sans-serif; }
+html { scroll-behavior: smooth; } @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 3px; } :is(.side, .dark) :focus-visible { outline-color: var(--on-ink); } .side .open :focus-visible { outline-color: var(--ink); }
+.wrap { width: min(1240px, 100% - 3rem); margin-inline: auto; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; z-index: 30; padding: .6rem 1rem; background: var(--paper); }
+.site { padding-block: .7rem; font-weight: 500; } nav { display: flex; gap: 1.6rem; }
+h2 { font: 700 clamp(2.3rem, 1.5rem + 2.9vw, 4rem)/1 "Familjen Grotesk", sans-serif; letter-spacing: -.04em; text-wrap: balance; }
+h3 { margin: 0; font: 700 1.7rem/1.1 "Familjen Grotesk", sans-serif; letter-spacing: -.02em; }
+.btn { display: inline-flex; align-items: center; min-height: 3.4rem; padding: .7rem 1.6rem; border-radius: 8px; background: var(--main); color: var(--on-main); font-weight: 650; font-size: 1.15rem; text-decoration: none; transition: transform 140ms var(--out), background-color 140ms ease; } .btn:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--main-dark); } }
+
+.lead { display: grid; grid-template-columns: 1.75fr 1fr; gap: 2rem 4rem; align-items: end; padding-block: 2.2rem 3rem; }
+.lead h1 { font: 700 clamp(3rem, 1.2rem + 6.4vw, 6.9rem)/.9 "Familjen Grotesk", sans-serif; letter-spacing: -.045em; } .lead p { margin-bottom: 1.4rem; font-size: 1.2rem; line-height: 1.5; max-width: 34ch; }
+
+/* the example */
+.desk { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(25rem, 1fr); height: 43rem; background: var(--ink); }
+.paper { background: var(--bg); min-width: 0; min-height: 0; padding-inline-start: max(1.5rem, (100vw - 1240px) / 2 - .5rem); }
+#passage { position: relative; height: 100%; overflow: auto; padding: 2.6rem 3.5rem 2.6rem 0; white-space: pre-line; font: 400 clamp(1.3rem, 1rem + .8vw, 1.8rem)/1.62 "Familjen Grotesk", sans-serif; scrollbar-color: var(--muted) transparent; scrollbar-width: thin; } #passage[dir=rtl] { padding: 2.6rem 1rem 2.6rem 3.5rem; font-family: var(--arabic); line-height: 1.9; }
+.side { color: var(--on-ink); overflow: auto; padding-block: 1.6rem; scrollbar-color: var(--faint-on-ink) transparent; scrollbar-width: thin; } .side-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1rem; padding: 0 1.2rem 1.4rem 2.4rem; } .side h2 { font-size: 1.9rem; color: var(--on-ink); }
+.langs { display: flex; padding: .25rem; border-radius: 10px; background: var(--wash-on-ink); } .langs button { min-height: 2.75rem; padding: .3rem .8rem; border: 0; border-radius: 7px; background: none; font-weight: 600; font-size: 1rem; transition: background-color 160ms ease; } .langs [aria-pressed=true] { background: var(--paper); color: var(--ink); }
+.desk .ask { padding-block: .85rem; } .desk .num { font-size: 2.1rem; } .desk .txt { font-size: 1.22rem; } #example-msg:not(:empty) { padding: 0 2.4rem; }
+.lit .s { animation: sweep 520ms var(--out) calc(var(--i) * 110ms + 200ms) backwards; } @keyframes sweep { from { background-size: 0 88%, 0 88%; } }
+
+/* the report */
+.light, .dark, .calm { padding-block: clamp(4rem, 8vw, 7rem); } .light { background: var(--paper); } .dark { background: var(--ink); color: var(--on-ink); }
+.split { display: grid; grid-template-columns: 1fr 1.6fr; gap: 2rem 5rem; } .lede { margin-top: 1.2rem; font-size: 1.25rem; line-height: 1.5; max-width: 52ch; }
+.steps { counter-reset: n; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem 3rem; margin-top: 3rem; } .steps li { counter-increment: n; } .steps li::before { content: counter(n); display: grid; place-items: center; width: 6.2rem; height: 6.2rem; margin-bottom: 1.4rem; border-radius: 14px; background: var(--main); color: var(--on-main); font: 700 4.8rem/1 "Familjen Grotesk", sans-serif; letter-spacing: -.06em; } .steps p { margin-top: .6rem; } .aside { margin-top: 2.5rem; }
+.inside { margin: 0; } .inside div { display: grid; grid-template-columns: 9rem 1fr; gap: .4rem 1.5rem; padding: 1.4rem 0; border-top: 1.5px solid var(--line-on-ink); } .inside div:last-child { border-bottom: 1.5px solid var(--line-on-ink); } dt { font: 700 1.7rem/1.1 "Familjen Grotesk", sans-serif; } dd { margin: 0; }
+.scroll { margin-top: 2.6rem; overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th, td { padding: 1rem 1.2rem; text-align: start; border-bottom: 1.5px solid var(--ink); } thead th { font-weight: 600; font-size: 1rem; line-height: 1.35; vertical-align: bottom; } tbody th { font: 600 1.25rem/1.25 "Familjen Grotesk", sans-serif; } td { font: 600 1.5rem/1.2 "Familjen Grotesk", sans-serif; font-variant-numeric: tabular-nums; } .ours :is(th, td) { background: var(--tint); } .ours td { color: var(--main); font-weight: 700; font-size: 2.5rem; letter-spacing: -.03em; }
+.notes { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.2rem 4rem; margin-top: 2rem; }
+.gone { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.9rem; margin-top: 3rem; } .gone li { display: flex; flex-direction: column; justify-content: space-between; gap: 2.5rem; min-height: 17rem; padding: 1.6rem 1.5rem; border-radius: 16px; background: var(--paper); box-shadow: 0 0 0 1px var(--edge), 0 3px 0 var(--edge), 0 20px 28px -14px var(--shade); rotate: -1.4deg; } .gone li:nth-child(2) { rotate: 1.1deg; translate: 0 .8rem; } .gone li:nth-child(3) { rotate: -.6deg; } .gone q { quotes: none; font: 600 1.5rem/1.2 "Familjen Grotesk", sans-serif; } .gone p { color: var(--error); font-weight: 600; line-height: 1.45; }
+.plainlist li { padding: 1rem 0; border-top: 1.5px solid var(--ink); } .plainlist li:last-child { border-bottom: 1.5px solid var(--ink); }
+#team p { max-width: 58ch; } #team p + p { margin-top: 1rem; } #team .people { font: 600 clamp(1.6rem, 1.2rem + 1.3vw, 2.3rem)/1.2 "Familjen Grotesk", sans-serif; }
+.close .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.8rem; } footer { padding-block: 0 2.5rem; } footer p { max-width: 80ch; font-size: 1rem; }
+
+@media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+@media (max-width: 860px) {
+  .wrap { width: calc(100% - 2.2rem); } nav { gap: 1.1rem; } .site { gap: 1rem; } .lead { grid-template-columns: 1fr; padding-block: 1.4rem 2.2rem; }
+  .desk { display: block; height: auto; } .paper { position: sticky; top: 0; z-index: 5; height: 38vh; padding: 0; border-bottom: 4px solid var(--main); } #passage, #passage[dir=rtl] { padding: 1.2rem 1.1rem 2rem; font-size: 1.25rem; } .side { overflow: visible; } .side-top { padding-inline: 1.1rem; } .q { scroll-margin-top: 40vh; }
+  .steps, .gone, .notes { grid-template-columns: 1fr; } .steps li { display: grid; grid-template-columns: 4.4rem 1fr; column-gap: 1.2rem; } .steps li::before { grid-row: span 2; width: 4.4rem; height: 4.4rem; margin: 0; font-size: 3.2rem; } .gone li { min-height: 0; } .gone li:nth-child(n) { translate: 0; }
+  .inside div { grid-template-columns: 1fr; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } tbody, tr, tbody th, td { display: block; } tr { margin-bottom: 1.6rem; border-bottom: 1.5px solid var(--ink); padding-bottom: .5rem; } .ours { background: var(--tint); } th, td { border: 0; padding: .5rem 1rem; } tbody th { padding-top: 1rem; font-size: 1.5rem; } td, .ours td { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: 1.5rem; } td::before { color: var(--ink); content: attr(data-label); font: 400 1rem/1.4 "Public Sans", sans-serif; letter-spacing: 0; }
+}
+@media (max-width: 480px) { .site nav a:nth-child(3) { display: none; } nav a { white-space: nowrap; } }
+@media (max-width: 370px) { .site nav a:nth-child(2) { display: none; } }

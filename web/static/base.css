@@ -1,0 +1,57 @@
+/* Shared by both pages: fonts, colours, the text with its questions, menu, print. */
+@font-face { font-family: "Familjen Grotesk"; src: url(fonts/familjen-grotesk.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Public Sans"; src: url(fonts/public-sans.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  /* the palette: change these */
+  --bg: #FFFFFF; --ink: #24344D; --main: #4673BA; --accent: #F6DFA6; --tint: #EDF2FA; --error: #B3261E;
+  /* made from the palette */
+  --paper: #fff; --on-main: #fff; --on-ink: #fff;
+  --main-dark: color-mix(in srgb, var(--main) 82%, #000); --main-edge: color-mix(in srgb, var(--main) 50%, #fff);
+  --muted: color-mix(in srgb, var(--ink) 76%, var(--bg));
+  --soft-on-ink: color-mix(in srgb, #fff 82%, var(--ink)); --faint-on-ink: color-mix(in srgb, #fff 66%, var(--ink)); --line-on-ink: rgb(255 255 255 / 28%); --wash-on-ink: rgb(255 255 255 / .12);
+  --edge: color-mix(in srgb, var(--ink) 20%, var(--bg)); --accent-edge: color-mix(in srgb, var(--accent) 70%, var(--ink)); --shade: color-mix(in srgb, var(--ink) 38%, transparent);
+  --out: cubic-bezier(.23, 1, .32, 1); --arabic: "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif;
+}
+/* colours end */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+body { margin: 0; color: var(--ink); min-height: 100vh; }
+h1, h2, p, ol, ul { margin: 0; padding: 0; } ol, ul { list-style: none; }
+button, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; } button:disabled { cursor: progress; opacity: .6; }
+h1 { text-wrap: balance; } h1:focus { outline: none; }
+a { color: inherit; } mark { background: var(--accent); color: var(--ink); }
+[hidden] { display: none !important; }
+#live, .vh { position: fixed; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.brand { color: var(--main); font: 700 1.25rem/1 "Familjen Grotesk", sans-serif; text-decoration: none; display: inline-flex; align-items: center; min-height: 2.75rem; }
+.site { display: flex; align-items: center; gap: 1.5rem; } .site .brand { margin-inline-end: auto; } .site a:not(.brand) { display: inline-flex; align-items: center; min-height: 2.75rem; text-underline-offset: .2em; }
+textarea { display: block; width: 100%; resize: vertical; }
+.up { position: relative; display: inline-flex; } .up input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.main, .quiet, #go, #keep { white-space: nowrap; min-height: 2.9rem; padding: .5rem 1.15rem; border: 0; font-weight: 650; transition: transform 140ms var(--out), background-color 140ms ease; display: inline-flex; align-items: center; justify-content: center; }
+.main:active, .quiet:active, #go:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .quiet:hover { background: color-mix(in srgb, currentColor 13%, transparent); } .main:hover, #go:hover { background: var(--main-dark); } }
+::selection { background: var(--main); color: var(--on-main); }
+.export { position: relative; }
+.menu { position: absolute; z-index: 20; inset-inline-start: 0; top: calc(100% + .4rem); min-width: 13rem; padding: .35rem; background: var(--paper); color: var(--ink); box-shadow: 0 12px 32px -8px var(--shade), 0 0 0 1px var(--edge); }
+.menu button { display: block; width: 100%; min-height: 2.75rem; padding: .4rem .8rem; border: 0; background: none; text-align: start; } .menu button:focus { background: var(--main); color: var(--on-main); outline: none; }
+#form-msg.bad { color: var(--error); font-weight: 600; }
+/* text with numbered, highlighted sentences, and its questions */
+.s { cursor: pointer; background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 50% / 0 88%, linear-gradient(var(--tint), var(--tint)) no-repeat 0 50% / 100% 88%; transition: background-size 480ms var(--out); } [dir=rtl] .s { background-position: 100% 50%, 100% 50%; }
+.s.on { background-size: 100% 88%, 100% 88%; }
+.tag { font: 700 .95rem/1 "Familjen Grotesk", sans-serif; vertical-align: .55em; min-width: 1.6rem; height: 1.6rem; margin-inline: .15em .3em; padding: 0 .3rem; border: 0; border-radius: 3px; background: var(--main); color: var(--on-main); letter-spacing: 0; } .on .tag { background: var(--ink); }
+.hit { transition: background-color 200ms ease 200ms, color 200ms ease 200ms; } .on .hit { background: var(--ink); color: var(--on-ink); box-shadow: 0 0 0 .12em var(--ink); }
+
+.q { border-top: 1.5px solid var(--line-on-ink); transition: background-color 180ms ease; } .q:last-child { border-bottom: 1.5px solid var(--line-on-ink); }
+.ask { display: grid; grid-template-columns: 3.4rem 1fr; width: 100%; padding: 1.15rem 1.2rem 1.15rem 2.4rem; border: 0; background: none; text-align: start; } [dir=rtl] .ask { padding: 1.15rem 2.4rem 1.15rem 1.2rem; }
+.num { font: 700 2.6rem/.95 "Familjen Grotesk", sans-serif; letter-spacing: -.05em; color: var(--on-ink); } .txt { font: 600 1.4rem/1.24 "Familjen Grotesk", sans-serif; } [dir=rtl] .txt, [dir=rtl] .a { font-family: var(--arabic); line-height: 1.6; }
+@media (hover: hover) and (pointer: fine) { .q:not(.open):hover { background: var(--wash-on-ink); } }
+.ans { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 260ms var(--out); padding-inline: 5.8rem 1.2rem; } .ans > div { overflow: hidden; } .a { font: 700 1.6rem/1.2 "Familjen Grotesk", sans-serif; } .src { margin-top: .5rem; } .ver { display: block; margin: .5rem 0 0; padding-bottom: 1.4rem; } .warn { font-weight: 650; }
+.open { background: var(--accent); color: var(--ink); } .open .txt, .open .a { color: var(--ink); } .open .num { color: var(--ink); } .open .ans { grid-template-rows: 1fr; visibility: visible; } .open :focus-visible { outline-color: var(--ink); outline-offset: -5px; }
+@media (max-width: 860px) { .ask, [dir=rtl] .ask { padding: 1rem 1.1rem; grid-template-columns: 2.7rem 1fr; } .num { font-size: 2.1rem; } .txt { font-size: 1.25rem; } .ans { padding-inline: 3.8rem 1.1rem; } }
+
+#sheet { display: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media print {
+  body { background: #fff !important; } body > :not(#sheet) { display: none !important; }
+  #sheet { display: block; font: 12pt/1.45 "Public Sans", sans-serif; color: #000; } #sheet h1, #sheet h2 { font-size: 20pt; margin-bottom: 14pt; }
+  #sheet ol { list-style: decimal; padding-inline-start: 1.6em; } #sheet > ol > li { padding-bottom: 62pt; break-inside: avoid; } #sheet section { break-before: page; } #sheet section li { margin-bottom: 6pt; }
+}
