@@ -1,0 +1,2 @@
+started 2026-12-23 23:28
+{"generator": "v2_8000_r4", "check": "retry reader, words"}

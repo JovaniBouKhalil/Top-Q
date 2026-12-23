@@ -19,7 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # so "imp
 
 from qforge import examples, study, text_utils  # noqa: E402
 
-ADAPTER = "multi_r4"        # the version selected on validation
+ADAPTER = "v2_8000_r4"      # the generator selected on validation (results/v2/generator_choice.json)
+READER = "qa_lora_v2_retry_trainable.npz"      # the answer check selected on validation, with its
+LIMITS = {"en": 0.36, "fr": 0.34, "ar": 0.32}  # confidence limits (results/v2/check_choice_retry.json)
 TAU = 0.5                   # answerability threshold used in our evaluation
 MAX_QUEUE = 10              # more waiting visitors than this get "busy, try again"
 JOB_TTL = 30 * 60           # results are forgotten after 30 minutes
@@ -41,7 +43,9 @@ class Models:
         generator.set_decoding(self.model, "greedy")
         clf = answerability.load()
         self.check = lambda qs, ws: answerability.predict_proba(clf, qs, ws)
-        self.read = answer_check.AnswerReader().check
+        reader = answer_check.AnswerReader(answer_check.load(answer_check.QA_DIR / READER))
+        self.read = lambda qs, ws, answers: reader.check(
+            qs, ws, answers, [LIMITS[text_utils.detect_language(w)] for w in ws])
         # warm-up on an example chapter
         text = next(iter(examples.EXAMPLES.values()))
         spans = text_utils.split_sentences(text)

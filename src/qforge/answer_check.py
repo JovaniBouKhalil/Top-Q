@@ -216,9 +216,11 @@ class AnswerReader:
         """For each question: (span read, True if the shown answer is rejected).
 
         Rejected = the reader is confident (P >= min_confidence) AND its span shares
-        no word with the answer the generator wrote."""
+        no word with the answer the generator wrote. ``min_confidence`` is one number,
+        or one per question (the website uses one per language)."""
         res = self.read(questions, windows, with_confidence=True)
-        return [(t, p >= min_confidence and not answers_agree(t, a)) for (t, p), a in zip(res, answers)]
+        limits = np.broadcast_to(min_confidence, len(res))
+        return [(t, bool(p >= m) and not answers_agree(t, a)) for (t, p), a, m in zip(res, answers, limits)]
 
 
 def answers_agree(found, shown):

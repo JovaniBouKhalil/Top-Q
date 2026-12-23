@@ -1,0 +1,23 @@
+{
+  "name": "v2_8000_r4",
+  "rank": 4,
+  "questions": 24000,
+  "epochs": 1,
+  "trainable": 534528,
+  "minutes": 33.85118351777395,
+  "sec_per_step": 0.6769798917770385,
+  "history": {
+    "loss": [
+      0.4183271527290344
+    ],
+    "sparse_categorical_accuracy": [
+      0.7493430376052856
+    ],
+    "val_loss": [
+      0.449888676404953
+    ],
+    "val_sparse_categorical_accuracy": [
+      0.7292817234992981
+    ]
+  }
+}

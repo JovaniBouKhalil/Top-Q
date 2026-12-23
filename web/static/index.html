@@ -58,7 +58,7 @@
     <h2>What happens to your text</h2>
     <dl class="inside">
       <div><dt>Choose</dt><dd>Rules look for sentences worth revising, such as definitions, causes, dates and names. They skip filler like “in this chapter”.</dd></div>
-      <div><dt>Write</dt><dd>Each chosen sentence is highlighted and given to T5Gemma 2, a language model we trained on 6,092 questions written by people. It writes the answer, then the question.</dd></div>
+      <div><dt>Write</dt><dd>Each chosen sentence is highlighted and given to T5Gemma 2, a language model we trained on 24,000 questions written by people. It writes the answer, then the question.</dd></div>
       <div><dt>Check</dt><dd>Rules remove questions that are unclear or give their answer away. A second model, XLM-RoBERTa, then judges if the text can answer the question.</dd></div>
       <div><dt>Confirm</dt><dd>A third model reads the text and answers the question itself. If it finds another answer, you see a note asking you to check.</dd></div>
     </dl>
@@ -71,22 +71,22 @@
       <table>
         <thead><tr><th scope="col">Method</th><th scope="col">Similar to the human question<br>(ROUGE-L, 0 to 1)</th><th scope="col">Well-formed<br>question</th><th scope="col">Answer is<br>in the text</th><th scope="col">Fluency, rated by people<br>(1 to 3)</th></tr></thead>
         <tbody>
-          <tr class="ours"><th scope="row">QuestionForge</th><td data-label="Similar to the human question (ROUGE-L, 0 to 1)">0.314</td><td data-label="Well-formed question">99%</td><td data-label="Answer is in the text">95%</td><td data-label="Fluency, rated by people (1 to 3)">2.70</td></tr>
+          <tr class="ours"><th scope="row">QuestionForge</th><td data-label="Similar to the human question (ROUGE-L, 0 to 1)">0.322</td><td data-label="Well-formed question">99.8%</td><td data-label="Answer is in the text">96%</td><td data-label="Fluency, rated by people (1 to 3)">2.70</td></tr>
           <tr><th scope="row">Hand-written rules</th><td data-label="Similar to the human question (ROUGE-L, 0 to 1)">0.228</td><td data-label="Well-formed question">63%</td><td data-label="Answer is in the text">100%</td><td data-label="Fluency, rated by people (1 to 3)">1.43</td></tr>
           <tr><th scope="row">Small network trained from zero (BiLSTM)</th><td data-label="Similar to the human question (ROUGE-L, 0 to 1)">0.044</td><td data-label="Well-formed question">16%</td><td data-label="Answer is in the text">0.2%</td><td data-label="Fluency, rated by people (1 to 3)">Not rated</td></tr>
         </tbody>
       </table>
     </div>
-    <div class="notes"><p>These figures describe the writing model alone, before weak questions are removed. Three of the team rated fluency on 30 questions per method, so read that column as an indication. The rules always copy their answer from the text, which is why they reach 100%.</p>
+    <div class="notes"><p>These figures describe the writing model alone, before weak questions are removed. Fluency was rated on the previous version of QuestionForge, by three of the team on 30 questions per method, so read that column as an indication. The rules always copy their answer from the text, which is why they reach 100%.</p>
     <p>ROUGE-L counts the words shared with a question written by a person. A good question in other words scores low, which is why we also use the other columns.</p></div>
   </div></section>
 
   <section class="calm"><div class="wrap">
     <h2>What it throws away</h2>
-    <p class="lede">In our test, about one question in three was removed. These came from the example chapter on language models.</p>
+    <p class="lede">In our test, about three questions in ten were removed. These came from our example chapters.</p>
     <ul class="gone">
-      <li><q>What is reinforcement learning?</q><p>Its answer was “reinforcement learning”.</p></li>
-      <li><q>What is the number of chunks whose vectors are closest to the question?</q><p>It asks for a number, but the answer was “top-k”.</p></li>
+      <li><q>What is the process by which cells break down to release energy?</q><p>Its answer was “glucose”, but the text gives another one.</p></li>
+      <li><q>What does oxygen do?</q><p>It is too vague to have one clear answer.</p></li>
       <li><q>How many parameters does the MoE architecture increase?</q><p>It asks how many, but the answer was “the total number of parameters”.</p></li>
     </ul>
   </div></section>
@@ -96,7 +96,7 @@
     <ul class="plainlist">
       <li>It can still make mistakes. Read the source sentence before you learn an answer.</li>
       <li>It asks about facts. It does not write exercises, or questions that need reasoning across several paragraphs.</li>
-      <li>English gives the best results. In our test, 77% of English questions were kept, 60% of Arabic and 53% of French.</li>
+      <li>English gives the best results. In our test, 80% of English questions were kept, 61% of Arabic and 58% of French.</li>
       <li>Scanned pages are images, so it cannot read them.</li>
       <li>Your text and files are kept in memory only, and your results are deleted after about 30 minutes. Please do not add personal or confidential documents.</li>
     </ul>
@@ -107,7 +107,7 @@
     <div>
       <p class="people">Jovani Bou Khalil, Ziad Boutros, Ralph Alpha and Matteo Luca Homsy</p>
       <p>Fourth-year engineering students at ESIB, Saint Joseph University of Beirut. This is our final project for the Natural Language Processing course.</p>
-      <p>We trained on three open datasets: SQuAD for English, PIAF for French and ARCD for Arabic. The <a href="https://github.com/JovaniBouKhalil/Top-Q">code and full results are on GitHub</a>.</p>
+      <p>We trained on four open datasets: SQuAD for English, PIAF for French, and ARCD and TyDi QA for Arabic. The <a href="https://github.com/JovaniBouKhalil/Top-Q">code and full results are on GitHub</a>.</p>
     </div>
   </div></section>
 

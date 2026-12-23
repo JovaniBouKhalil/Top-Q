@@ -1,0 +1,8 @@
+{
+  "chosen": "old reader, words",
+  "limits": {
+    "en": 0.4,
+    "fr": 0.38,
+    "ar": 0.38
+  }
+}

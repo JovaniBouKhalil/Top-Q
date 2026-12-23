@@ -5,13 +5,13 @@
   "result": {
    "language": "en",
    "sentences": 33,
-   "seconds": 24.3,
+   "seconds": 33.0,
    "questions": [
     {
-     "question": "What other components are used in modern NLP systems?",
+     "question": "What are some of the components of modern NLP systems?",
      "answer": "a retriever, external tools, memory and guardrails",
      "source": "Modern NLP systems combine a language model with other components such as a retriever, external tools, memory and guardrails.",
-     "answerable": 0.981,
+     "answerable": 0.977,
      "verified": true
     },
     {
@@ -22,24 +22,17 @@
      "verified": true
     },
     {
-     "question": "What is the name of the sampling strategy used to keep the smallest set of tokens whose cumulative probability reaches the threshold p?",
-     "answer": "nucleus sampling",
-     "source": "Top-p sampling, also called nucleus sampling, keeps the smallest set of tokens whose cumulative probability reaches the threshold p and samples from that set.",
-     "answerable": 0.987,
+     "question": "When was Retrieval-augmented Generation proposed?",
+     "answer": "2020",
+     "source": "Retrieval-augmented generation, or RAG, was proposed by Lewis and colleagues in 2020 to give a language model external evidence before it answers.",
+     "answerable": 0.994,
      "verified": true
     },
     {
-     "question": "What is the name of a system that trains a reward model from human rankings of candidate responses?",
-     "answer": "reinforcement learning from human feedback",
-     "source": "Reinforcement learning from human feedback, known as RLHF, trains a reward model from human rankings of candidate responses.",
-     "answerable": 0.986,
-     "verified": false
-    },
-    {
-     "question": "Who proposed RAG?",
-     "answer": "Lewis and colleagues",
-     "source": "Retrieval-augmented generation, or RAG, was proposed by Lewis and colleagues in 2020 to give a language model external evidence before it answers.",
-     "answerable": 0.991,
+     "question": "What is the name of the algorithm that returns the top-k chunks whose vectors are closest to the question?",
+     "answer": "similarity search",
+     "source": "A similarity search then returns the top-k chunks whose vectors are closest to the question.",
+     "answerable": 0.985,
      "verified": true
     },
     {
@@ -48,13 +41,30 @@
      "source": "An agent is a language model that can choose actions and call external tools such as a calculator or a search engine.",
      "answerable": 0.992,
      "verified": true
+    },
+    {
+     "question": "What type of learning did DeepSeek-R1 use?",
+     "answer": "reinforcement learning",
+     "source": "DeepSeek-R1, released in 2025, used reinforcement learning to improve its reasoning.",
+     "answerable": 0.986,
+     "verified": true
     }
    ],
    "rejected": [
     {
-     "question": "What is the first step in the process of building a model?",
+     "question": "What is the name of the sampling strategy used to produce text?",
+     "answer": "top-p sampling",
+     "reason": "question about another sentence"
+    },
+    {
+     "question": "What is the first stage of the GPT-3?",
      "answer": "pretraining",
      "reason": "question about another sentence"
+    },
+    {
+     "question": "What is known as RLHF?",
+     "answer": "reinforcement learning from human feedback",
+     "reason": "a similar or better question was kept"
     },
     {
      "question": "What is the first step in the RAG system?",
@@ -62,18 +72,8 @@
      "reason": "question about another sentence"
     },
     {
-     "question": "What is the number of chunks whose vectors are closest to the question?",
-     "answer": "top-k",
-     "reason": "answer does not fit the question"
-    },
-    {
      "question": "What does RAG do?",
      "answer": "RAG reduces hallucinations",
-     "reason": "question about another sentence"
-    },
-    {
-     "question": "What is reinforcement learning?",
-     "answer": "reinforcement learning",
      "reason": "question about another sentence"
     },
     {
@@ -90,15 +90,8 @@
   "result": {
    "language": "en",
    "sentences": 8,
-   "seconds": 9.9,
+   "seconds": 14.7,
    "questions": [
-    {
-     "question": "What is the process by which cells break down glucose to release energy?",
-     "answer": "cellular respiration",
-     "source": "Cellular respiration is the process by which cells break down glucose to release energy.",
-     "answerable": 0.99,
-     "verified": true
-    },
     {
      "question": "What is the powerhouse of the cell?",
      "answer": "the mitochondria",
@@ -108,27 +101,20 @@
     },
     {
      "question": "How many molecules of ATP are produced for each molecule of glucose?",
-     "answer": "about 36",
+     "answer": "about 36 molecules of ATP",
      "source": "The process produces about 36 molecules of ATP for each molecule of glucose.",
      "answerable": 0.99,
      "verified": true
     },
     {
-     "question": "What is needed to accept the electrons at the end of the electron transport chain?",
-     "answer": "oxygen",
-     "source": "Oxygen is needed because it accepts the electrons at the end of the electron transport chain.",
-     "answerable": 0.989,
+     "question": "Who described the citric acid cycle?",
+     "answer": "Hans Krebs",
+     "source": "In 1937, Hans Krebs described the citric acid cycle, a key stage of respiration.",
+     "answerable": 0.991,
      "verified": true
     },
     {
-     "question": "How many ATP molecules are produced by fermentation?",
-     "answer": "2",
-     "source": "Without oxygen, cells switch to fermentation, which produces only 2 molecules of ATP.",
-     "answerable": 0.954,
-     "verified": false
-    },
-    {
-     "question": "What type of plant uses light energy to make glucose?",
+     "question": "What type of plants use light energy to make glucose?",
      "answer": "green plants",
      "source": "Photosynthesis is the opposite process: green plants use light energy to make glucose in the chloroplasts.",
      "answerable": 0.991,
@@ -137,9 +123,19 @@
    ],
    "rejected": [
     {
-     "question": "Who described the citric acid cycle?",
-     "answer": "Hans Krebs",
-     "reason": "a similar or better question was kept"
+     "question": "What is the process by which cells break down to release energy?",
+     "answer": "glucose",
+     "reason": "the passage answers it with something else"
+    },
+    {
+     "question": "What does oxygen do?",
+     "answer": "accepts the electrons at the end of the electron transport chain",
+     "reason": "too vague"
+    },
+    {
+     "question": "What is the maximum amount of ATP that can be produced by fermentation?",
+     "answer": "2 molecules of ATP",
+     "reason": "question about another sentence"
     }
    ]
   }
@@ -150,17 +146,17 @@
   "result": {
    "language": "fr",
    "sentences": 6,
-   "seconds": 9.2,
+   "seconds": 10.7,
    "questions": [
     {
-     "question": "Quand la Révolution française commence ?",
+     "question": "En quelle année la Révolution française commence-t-elle ?",
      "answer": "1789",
      "source": "La Révolution française commence en 1789 avec la réunion des États généraux à Versailles.",
-     "answerable": 0.991,
+     "answerable": 0.989,
      "verified": true
     },
     {
-     "question": "Quelle est la prison royale qui symbolise le pouvoir du roi ?",
+     "question": "Quelle est la prison royale symbolisant le pouvoir du roi ?",
      "answer": "la Bastille",
      "source": "Le 14 juillet 1789, les Parisiens prennent la Bastille, une prison royale qui symbolise le pouvoir du roi.",
      "answerable": 0.993,
@@ -174,15 +170,15 @@
      "verified": true
     },
     {
-     "question": "Où est arrêté le roi Louis XVI ?",
-     "answer": "Varennes",
+     "question": "Qui tente de fuir en juin 1791 ?",
+     "answer": "Louis XVI",
      "source": "Le roi Louis XVI tente de fuir en juin 1791 mais il est arrêté à Varennes.",
-     "answerable": 0.992,
+     "answerable": 0.993,
      "verified": true
     },
     {
      "question": "Quand la monarchie est abolie ?",
-     "answer": "1792",
+     "answer": "septembre 1792",
      "source": "La monarchie est abolie en septembre 1792 et la Première République est proclamée.",
      "answerable": 0.993,
      "verified": true
@@ -197,25 +193,18 @@
   "result": {
    "language": "ar",
    "sentences": 5,
-   "seconds": 15.4,
+   "seconds": 18.9,
    "questions": [
     {
-     "question": "كم طول نهر النيل؟",
+     "question": "كم يبلغ طول نهر النيل؟",
      "answer": "6650 كيلومترا",
      "source": "يعد نهر النيل أطول نهر في العالم، إذ يبلغ طوله حوالي 6650 كيلومترا.",
-     "answerable": 0.988,
+     "answerable": 0.99,
      "verified": true
     },
     {
-     "question": "كم دولة يمر نهر النيل عبر؟",
-     "answer": "إحدى عشرة دولة",
-     "source": "يمر النيل عبر إحدى عشرة دولة، منها مصر والسودان وأوغندا.",
-     "answerable": 0.993,
-     "verified": false
-    },
-    {
-     "question": "متى اكتمل بناء السد العالي في أسوان؟",
-     "answer": "في عام 1970",
+     "question": "متى تم بناء السد العالي في أسوان؟",
+     "answer": "1970",
      "source": "وفي عام 1970 اكتمل بناء السد العالي في أسوان للتحكم في الفيضان وتوليد الكهرباء.",
      "answerable": 0.992,
      "verified": true
@@ -223,13 +212,18 @@
    ],
    "rejected": [
     {
-     "question": "ما هو البحر المتوسط؟",
-     "answer": "في البحر الأبيض المتوسط",
+     "question": "ما هو مصدر نهر النيل؟",
+     "answer": "حيرة فيكتوريا",
      "reason": "question about another sentence"
     },
     {
-     "question": "ما هو فيضان النيل؟",
-     "answer": "فيضان النيل في الزراعة",
+     "question": "كم عدد الدول التي يمر نهر النيل عبرها؟",
+     "answer": "إحدى عشرة",
+     "reason": "question about another sentence"
+    },
+    {
+     "question": "من قام بتنظيم فيضان النيل في مصر؟",
+     "answer": "القدماء",
      "reason": "question about another sentence"
     }
    ]

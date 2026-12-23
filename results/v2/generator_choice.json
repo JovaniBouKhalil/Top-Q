@@ -1,0 +1,12 @@
+{
+  "chosen": "v2_8000_r4",
+  "clear_improvement": false,
+  "rule": {
+    "v2_4000_r4": [
+      "ROUGE-L is not higher overall"
+    ],
+    "v2_8000_r4": [
+      "accepted"
+    ]
+  }
+}

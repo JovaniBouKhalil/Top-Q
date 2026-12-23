@@ -3,5 +3,5 @@ Gemma is provided under and subject to the Gemma Terms of Use found at ai.google
 Use of this service must also respect the Gemma Prohibited Use Policy: ai.google.dev/gemma/prohibited_use_policy
 
 The T5Gemma 2 weights used here were modified by the QuestionForge team: the image encoder was
-removed and LoRA adapters trained on SQuAD, PIAF and ARCD were added.
+removed and LoRA adapters trained on SQuAD, PIAF, ARCD and TyDi QA were added.
 XLM-RoBERTa: MIT license.
