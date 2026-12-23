@@ -1,0 +1,39 @@
+{
+  "per_language": {
+    "en": {
+      "available": 78873,
+      "dropped_for_overlap": 0,
+      "old_questions": 2500,
+      "sources": {
+        "SQuAD v1.1": 8000
+      }
+    },
+    "fr": {
+      "available": 8004,
+      "dropped_for_overlap": 1039,
+      "old_questions": 2500,
+      "sources": {
+        "PIAF v1.2": 5105,
+        "PIAF v1.1": 2895
+      }
+    },
+    "ar": {
+      "available": 15705,
+      "dropped_for_overlap": 126,
+      "old_questions": 1092,
+      "sources": {
+        "TyDi QA": 6908,
+        "ARCD": 1092
+      }
+    }
+  },
+  "fingerprints": {
+    "old_train": "f4d22a6f3c94cd44",
+    "old_validation": "07dc969605f9b39a",
+    "old_test": "87b1af464a6cb9b5",
+    "eval_validation": "90c96ce07cf644b8",
+    "eval_test": "8e442718f6b1271f",
+    "train_4000": "4e4d14ce756fbd20",
+    "train_8000": "4cdc0d510eec95fd"
+  }
+}
