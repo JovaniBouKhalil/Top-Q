@@ -6,6 +6,8 @@
     python scripts/improve.py eval-gen          old model, A and B on validation -> choice of the generator
     python scripts/improve.py train-reader      experiment 2: the XLM-R answer reader on 8,000 per language
     python scripts/improve.py eval-reader       old / new reader x old / new comparison -> choice of the check
+    python scripts/improve.py retry-reader      the reader again with a lower learning rate (see "Second attempt")
+    python scripts/improve.py eval-retry        same comparison and same rule as eval-reader, for the second attempt
     python scripts/improve.py test --final      ONCE, at the very end: the chosen version on the test set
 
 Finished steps are skipped, so the same commands can be run again after a disconnection.
@@ -21,6 +23,13 @@ Rules, fixed before training
              most wrong answers in French + Arabic wins, if English does not lose more than 3 points,
              if it beats the check now online, and if it rejects at most 5 % of right answers in every
              language on articles that were not used to pick its limits. Otherwise the old check stays.
+
+Second attempt of the reader, decided after the first validation results
+  The first new reader improved in English and French but learned nothing in Arabic: its loss there equals
+  a random guess, even on training questions, although the labels are right. The likely cause is the
+  learning rate (1e-3), not proven. Only the learning rate changes: 3e-4, then 1e-4 if a language still
+  does not learn. Training stops as soon as a language is no better than a random guess after epoch 1.
+  The rule above is unchanged, and the first attempt stays in the results.
 """
 import argparse
 import json
@@ -43,7 +52,7 @@ from qforge import config as C  # noqa: E402
 from qforge import data, data_v2  # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("step", choices=["data", "train-gen", "eval-gen", "train-reader", "eval-reader", "test"])
+ap.add_argument("step", choices=["data", "train-gen", "eval-gen", "train-reader", "eval-reader", "retry-reader", "eval-retry", "test"])
 ap.add_argument("size", nargs="?", type=int, choices=data_v2.SIZES)
 ap.add_argument("--final", action="store_true")
 ap.add_argument("--dry", action="store_true")
@@ -53,6 +62,8 @@ ART = C.ARTIFACTS / "_smoke_v2" if args.dry else C.ARTIFACTS        # trained fi
 RES = ART / "results" if args.dry else C.RESULTS / "v2"             # tables
 NAME = "v2_{}_r4"                                                   # adapter name of a run
 READER = ART / "answer_check" / "qa_lora_v2_trainable.npz"
+RETRY = ART / "answer_check" / "qa_lora_v2_retry_trainable.npz"
+RETRY_RATES = (3e-4, 1e-4)                                          # tried in this order; the first one that learns is kept
 RANK, READER_SIZE = 4, max(data_v2.SIZES)
 BACKUP = os.environ.get("QF_BACKUP")
 
@@ -233,6 +244,70 @@ def train_reader():
     write("train_reader.json", dict(questions=len(ytr), epochs=epochs, minutes=(time.time() - t0) / 60, history=hist.history))
 
 
+def language_losses(model, x, y, langs):
+    """Loss per language divided by the loss of a random guess: 1 = nothing learned, lower is better."""
+    start, end = (np.asarray(t, "float64") for t in model.predict(x, batch_size=16, verbose=0))
+    ratio = {}
+    guess = 2 * np.log(x["window_mask"].sum(axis=1))
+    loss = np.zeros(len(y))
+    for logits, gold in ((start, y[:, 0]), (end, y[:, 1])):
+        top = logits.max(axis=1)
+        loss += np.log(np.exp(logits - top[:, None]).sum(axis=1)) + top - logits[np.arange(len(y)), gold]
+    for lang in C.LANGS:
+        m = np.array([l == lang for l in langs])
+        ratio[lang] = float(loss[m].mean() / guess[m].mean())
+    return ratio
+
+
+def not_learning(ratio, limit=0.95):
+    """Languages where the reader is (almost) no better than a random guess."""
+    return [lang for lang, r in ratio.items() if not r < limit]       # "not <" also catches NaN
+
+
+def retry_reader():
+    """Second attempt: same data, model, epochs and batch as train_reader, lower learning rate, watched per language."""
+    import train_answer_head as old
+    _, answerability, AC = libraries()
+    if RETRY.exists() and not args.dry:
+        return print("the second reader is already trained")
+    tok = answerability.get_preprocessor(AC.SEQ_LEN).tokenizer
+    train = reader_rows(few(data_v2.load_train(READER_SIZE), 6))
+    val = reader_rows(few(data.load_split("gen", "validation"), 3))
+    print("preparing", len(train), "questions", flush=True)
+    xtr, ytr, _ = old.examples(train, tok)
+    xva, yva, val = old.examples(val, tok)
+    langs = [r["lang"] for r in val]
+    epochs, batch, every = (1, 6, 2) if args.dry else (2, 16, 350)    # every: training steps between two checks
+    steps = int(np.ceil(len(ytr) / batch))                            # per epoch
+    log = []
+    for rate in RETRY_RATES:
+        model = AC.build_reader(lr=rate, total_steps=steps * epochs)
+        rng, t0, bad, checks = np.random.default_rng(C.SEED), time.time(), [], []
+        for epoch in range(epochs):
+            order = rng.permutation(len(ytr))
+            # several short fit() calls: the optimizer and its learning-rate schedule continue from one to the next
+            for a in range(0, len(order), every * batch):
+                part = order[a:a + every * batch]
+                model.fit({k: v[part] for k, v in xtr.items()}, [ytr[part, 0], ytr[part, 1]], batch_size=batch, shuffle=False, verbose=0)
+                done = epoch * steps + min(steps, a // batch + every)
+                ratio = language_losses(model, xva, yva, langs)
+                checks.append(dict(step=done, **ratio))
+                print(f"rate {rate:g}  step {done}/{steps * epochs}  {(time.time() - t0) / 60:.1f} min  loss / random guess:",
+                      {k: round(v, 2) for k, v in ratio.items()}, flush=True)
+                bad = not_learning(ratio)
+                if bad and done >= steps and not args.dry:
+                    break
+            if bad and not args.dry:
+                break
+        log.append(dict(rate=rate, learned=not bad, not_learning=bad, minutes=(time.time() - t0) / 60, checks=checks))
+        write("train_reader_retry.json", dict(questions=len(ytr), epochs=epochs, batch=batch, attempts=log))
+        if not bad or args.dry:
+            AC.save(model, RETRY)
+            return print("saved: every language learned" if not bad else "saved (rehearsal)")
+        print(f"stopped: {bad} did not learn with rate {rate:g}", flush=True)
+    print("no learning rate worked for every language: the first choice of the check stands")
+
+
 def read_answers(AC, path, rows, seeds):
     """What a reader finds for each question, with ``seeds`` wrong answers per question to catch."""
     from train_answer_head import wrong_span
@@ -264,18 +339,20 @@ def choose_check(table):
     return max(ok, key=lambda v: score[v]) if ok else "online now"
 
 
-def evaluate_readers():
-    """Old / new reader x old / new comparison on validation."""
+def evaluate_readers(new="new", path_new=READER, suffix=""):
+    """Old / new reader x old / new comparison on validation. The second attempt has its own result files."""
     from qforge.answer_match import cross_fit, pick_limit, rates
-    if read("check_choice.json") and not args.dry:
-        return print("already done:", read("check_choice.json"))
-    assert READER.exists(), "train the reader first"
+    if read(f"check_choice{suffix}.json") and not args.dry:
+        return print("already done:", read(f"check_choice{suffix}.json"))
+    if suffix and not path_new.exists() and read("train_reader_retry.json"):
+        return print("the second attempt gave no usable reader: the first choice of the check stands")
+    assert path_new.exists(), "train the reader first"
     _, _, AC = libraries()
     rows = reader_rows(few(data.load_split("gen", "validation"), 4))
     table, limits = [], {}
-    for reader, path in (("old", AC.QA_PATH), ("new", READER)):
+    for reader, path in (("old", AC.QA_PATH), (new, path_new)):
         found = read_answers(AC, path, rows, seeds=5)
-        write(f"validation_reader_{reader}.json", found)
+        write(f"validation_reader_{reader}{suffix if reader == 'old' else ''}.json", found)
         for matching in ("words", "light"):
             j = judged(found, matching)
             versions = [f"{reader} reader, {matching}"] + (["online now"] if (reader, matching) == ("old", "words") else [])
@@ -289,8 +366,8 @@ def evaluate_readers():
                                       reader_f1=float(np.mean([AC.token_f1(x["found"], x["answer"]) for x in r])), limit=limits[v][lang]))
     table = pd.DataFrame(table)
     best = choose_check(table)
-    write("validation_check.csv", table)
-    write("check_choice.json", dict(chosen=best, limits=limits[best]))
+    write(f"validation_check{suffix}.csv", table)
+    write(f"check_choice{suffix}.json", dict(chosen=best, limits=limits[best]))
     print(table.round(3).to_string(index=False))
     print("chosen:", best, limits[best])
 
@@ -304,7 +381,7 @@ def final_test():
     started = RES / "TEST_WAS_RUN.txt"
     assert args.dry or not started.exists(), ("the test set was already run; its result is in results/v2/ "
                                                  "(if it crashed before showing any score, delete TEST_WAS_RUN.txt)")
-    gen, chk = read("generator_choice.json"), read("check_choice.json")
+    gen, chk = read("generator_choice.json"), read("check_choice_retry.json") or read("check_choice.json")
     assert gen and chk, "choose the final version on validation first"
     generator, answerability, AC = libraries()
     ev = data.load_split("eval", "validation" if args.dry else "test")        # a dry run never opens the test set
@@ -326,7 +403,7 @@ def final_test():
         return print("the old answer check stays: its published test scores are unchanged")
     from qforge.answer_match import rates
     reader, matching = chk["chosen"].split(" reader, ")
-    found = judged(read_answers(AC, READER if reader == "new" else AC.QA_PATH, reader_rows(gold), seeds=1), matching)
+    found = judged(read_answers(AC, {"new": READER, "retry": RETRY, "old": AC.QA_PATH}[reader], reader_rows(gold), seeds=1), matching)
     before = json.loads((C.RESULTS / "answer_check.json").read_text())["test"]
     table = []
     for lang in C.LANGS:
@@ -343,5 +420,6 @@ if __name__ == "__main__":
     if args.step == "train-gen" and not args.size:
         ap.error("train-gen needs 4000 or 8000")
     {"data": data_v2.prepare, "train-gen": lambda: train_generator(args.size), "eval-gen": evaluate_generators,
-     "train-reader": train_reader, "eval-reader": evaluate_readers, "test": final_test}[args.step]()
+     "train-reader": train_reader, "eval-reader": evaluate_readers,
+     "retry-reader": retry_reader, "eval-retry": lambda: evaluate_readers("retry", RETRY, "_retry"), "test": final_test}[args.step]()
     sync()

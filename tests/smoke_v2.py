@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.argv = ["improve.py", "data", "--dry"]
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / p) for p in ("src", "scripts")]
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import improve  # noqa: E402
@@ -48,4 +49,17 @@ def checks(rejected=0.02, **v):
 assert improve.choose_check(checks(online_now=(.48, .3, .2), a=(.47, .4, .3), b=(.40, .6, .6))) == "a"
 assert improve.choose_check(checks(online_now=(.48, .3, .2), a=(.5, .2, .2))) == "online now"
 assert improve.choose_check(checks(rejected=0.08, online_now=(.48, .3, .2), a=(.5, .5, .5))) == "online now"
+
+# watching the languages: a flat reader scores 1 (random guess) and is refused, a sure and right one scores about 0
+class Fake:
+    def predict(self, x, **_):
+        logits = np.where(x["window_mask"] > 0, 0.0, -1e4)
+        logits[:2, 3] = 50.0                      # en and fr point at the right token, ar is flat
+        return [logits, logits]
+
+
+mask = np.zeros((3, 10)); mask[:, 2:8] = 1
+ratio = improve.language_losses(Fake(), {"window_mask": mask}, np.full((3, 2), 3), ["en", "fr", "ar"])
+assert ratio["en"] < 0.01 and ratio["fr"] < 0.01 and abs(ratio["ar"] - 1) < 1e-6
+assert improve.not_learning(ratio) == ["ar"] and improve.not_learning(dict(en=0.4, fr=float("nan"))) == ["fr"]
 print("smoke_v2 OK")
