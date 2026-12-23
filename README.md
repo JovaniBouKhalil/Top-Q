@@ -13,6 +13,10 @@ passage ──► language detection ──► sentence selection ──► <hl>
         ──► XLM-R checker: P(answerable)  ──►  keep / re-rank / export (worksheet, answer key, CSV)
 ```
 
+**Try it:** https://jovanibk-questionforge.hf.space (website, no account needed). It runs **version 2**, trained on more data.
+
+> **Two versions.** *Version 1* is the submitted project: the main notebook, the slides, the human evaluation and every section below that does not say otherwise. *Version 2* keeps the same models and sizes and changes only the training data and the answer check. Its results, better and worse, are in [Version 2](#version-2-more-balanced-training-data).
+
 ## Main notebook
 [`notebooks/QuestionForge_Keras.ipynb`](notebooks/QuestionForge_Keras.ipynb) is the runnable, commented deliverable. It covers data, EDA, both baselines, the checker, three generator configurations, test evaluation, the answerability analysis, error analysis and the demo path. Every cell shows its output: `python tools/run_notebook_cpu.py` executed the whole notebook on a laptop CPU (~10 min), reusing the trained adapters and checker in `artifacts/` and the saved predictions of our Colab T4 run (`REUSE_PREDICTIONS`, so the 638 × 6 test questions are not generated again; set it to `False` to recompute everything). Its first section, *Results of our full run (saved outputs)*, gathers the main tables and figures in one place. The notebook is generated from [`tools/build_notebook.py`](tools/build_notebook.py).
 
@@ -29,6 +33,8 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `src/qforge/study.py` | study mode: sentence selection (chapter key terms), question filters, de-duplication |
 | `src/qforge/answer_check.py` | answer check: XLM-R (LoRA) extractive reader; drops a question whose passage answers it with something else |
 | `src/qforge/examples.py` | the example chapters shown by the app and the Colab demo |
+| `src/qforge/data_v2.py`, `src/qforge/answer_match.py`, `scripts/improve.py` | version 2: balanced data, comparison of answers, experiments and the rules fixed before training |
+| `web/` | the website (`python web/server.py`) and its deployment files; runs version 2 |
 | `app.py` | Streamlit demo (CPU): upload a chapter (PDF / DOCX / TXT), get flash cards + answer key |
 | `scripts/evaluate_cpu.py` | CPU-only re-evaluation of a seeded subset |
 | `scripts/reevaluate_cpu.py` | full CPU re-evaluation with the `<eos>` fix (writes the final `results/`) |
@@ -36,7 +42,7 @@ passage ──► language detection ──► sentence selection ──► <hl>
 | `scripts/train_answer_head.py`, `scripts/evaluate_answer_check.py`, `scripts/answer_ablation.py` | answer-check reader: training, evaluation, and the failed first idea |
 | `tests/` | smoke tests (tiny random models, no gated download) |
 | `artifacts/` | small LoRA adapters + checker head (a few MB; no full model weights) |
-| `results/`, `figures/` | metric tables, predictions and plots used in the slides |
+| `results/`, `figures/` | metric tables, predictions and plots used in the slides; version 2 is in `results/v2/` |
 | `slides/QuestionForge_presentation.html` | **the presentation** (11 slides, ~5 min, open in Chrome or Edge; F fullscreen, T timer). `slides/QuestionForge_slides.pptx` is a PowerPoint backup |
 
 ## Data
@@ -135,6 +141,45 @@ Model vs template: Mann-Whitney p < 0.001 (fluency), 0.004 (relevance), 0.40 (an
 
 Model vs template: Mann-Whitney p = 0.002 (fluency), 0.20 (relevance), 0.69 (answerable). Kappa: fluency 0.79, relevance 0.19, answerable 0.52. Both raters agree that the model's questions read well; its weak cases are wrong answer types, e.g. *"What is the main protocol on the Internet?"* with answer *"routing packets…"* (the right answer, IP, is in the sentence), and one French item that the leak rule added after the sheets were made now rejects.
 
+## Version 2: more, balanced training data
+Same models, same sizes, same LoRA ranks. Two questions: does the generator improve with about four times more training questions, and can the answer check catch more wrong answers in French and Arabic? The selection rules were written before training (top of `scripts/improve.py`), every choice was made on validation, and the test set was run **once**, after the final version was fixed.
+
+**Data.** 8,000 questions per language (24,000) instead of 2,500 / 2,500 / 1,092. The validation and test sets are unchanged. A new question is dropped if its article shares a title, or 8 words in a row, with a validation or test article (1,039 French and 126 Arabic questions dropped). Counts and fingerprints: `data/v2_manifest.json`.
+
+| Lang | Sources of the 8,000 questions | License of the added data |
+|---|---|---|
+| EN | SQuAD v1.1 (more of our training articles) | CC BY-SA 4.0 |
+| FR | PIAF v1.1 (2,895) + [PIAF v1.2](https://static.data.gouv.fr/resources/piaf-le-dataset-francophone-de-questions-reponses/20210323-174441/piaf-v1.2.json) (5,105) | v1.1 is MIT; **the v1.2 download page states no license** |
+| AR | ARCD (1,092) + [TyDi QA](https://huggingface.co/datasets/google-research-datasets/tydiqa), Arabic gold passages (6,908) | Apache 2.0 |
+
+### Generator (test set, 638 sentence groups)
+| | Version 1 `multi_r4` | Version 2 `v2_8000_r4` | Paired difference [95 % CI] |
+|---|---|---|---|
+| ROUGE-L, all | 0.314 | 0.322 | +0.008 [−0.006, 0.024] |
+| ROUGE-L, EN / FR / AR | 0.382 / 0.247 / 0.273 | 0.389 / 0.251 / 0.295 | no clear difference in any language |
+| BLEU / chrF++ | 13.2 / 30.8 | 14.4 / 30.7 | not tested |
+| answer leak (lower is better) | 0.060 | **0.016** | −0.044 [−0.065, −0.024] |
+| well-formed | 0.992 | 0.998 | +0.006 [0.002, 0.013] |
+| grounded | 0.950 | 0.961 | +0.011 [−0.006, 0.027] |
+| answerable, all | 0.973 | 0.970 | −0.003 [−0.017, 0.013] |
+| answerable, AR | **0.990** | 0.918 | −0.071 [−0.134, −0.019] |
+
+More data did **not** clearly bring the questions closer to the human ones. It made them give away their answer much less often, but the checker accepts fewer Arabic questions. The run with 4,000 questions per language was not better than version 1 on validation (ROUGE-L 0.323 vs 0.327) and was refused by the rule.
+
+### Answer check (test set, gold questions)
+| | EN | FR | AR |
+|---|---|---|---|
+| wrong answers caught, v1 → v2 | 59 % → 60 % | 31 % → **39 %** | 19 % → **45 %** |
+| right answers wrongly rejected, v1 → v2 | 2.8 % → 2.6 % | 4.7 % → **6.5 %** | 1.9 % → 3.1 % |
+
+The gain is in Arabic and French. The cost is in French, where more right answers are rejected (above the 5 % limit we had set on validation). The wrong answers are drawn at random and separately for the two versions, so small differences mean little. Confidence limits, chosen on validation: EN 0.36, FR 0.34, AR 0.32.
+
+**What failed.** The first training of this reader (learning rate 1e-3, as in version 1) learned nothing in Arabic: its loss there equalled a random guess, even on its own training questions, and all Arabic tokens had the same representation. The labels we checked were right. Training again with only the learning rate changed (3e-4) fixed it; that points to the learning rate, but we ran each setting only once. The failed run was better in English and French on validation, but the rule refused it. Comparing Arabic words without their glued prefixes did not help and is not used. All of these results are kept in `results/v2/`.
+
+**In practice** the difference is small. On 10 texts (4 example chapters and 6 validation articles, 6 questions asked for each) version 1 kept 49 questions and version 2 kept 46, with the same kinds of mistakes. The human evaluation above was done on version 1 and was not repeated.
+
+**Reproduce:** `notebooks/QuestionForge_v2_experiments.ipynb`, then `notebooks/QuestionForge_v2_answer_check_retry.ipynb` (free Colab T4).
+
 ## How to run
 ### 0. Quick demo in Colab (≈ 5 min, no training)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/JovaniBouKhalil/Top-Q/blob/main/notebooks/QuestionForge_demo_colab.ipynb)
@@ -168,7 +213,7 @@ set QF_DRY_RUN=1 && jupyter nbconvert --execute notebooks/QuestionForge_Keras.ip
 * **Why T5Gemma 2 instead of T5 / mT5 / AraT5?** One encoder–decoder covers all three languages (Gemma 3 vocabulary and pretraining, 140+ languages), and it is in KerasHub. The vision tower of the released checkpoint is removed (`generator.text_only_model`).
 * **Why not an LLM judge any more?** The previous Qwen-4B planner/editor made the demo far too slow on CPU. A discriminative checker needs one forward pass per question.
 * **Why sample-and-rerank instead of beam search?** KerasHub 0.34's `BeamSampler` does not support T5Gemma 2's encoder–decoder cache. Sampling 4 candidates and keeping the most answerable one also uses the checker directly.
-* **Known limitations:** reference metrics punish valid paraphrases; the checker is trained on gold questions and only approximates human judgement (the human study is small, with low agreement on relevance); Arabic has about 1k training questions; Wikipedia text is not school textbooks.
+* **Known limitations:** reference metrics punish valid paraphrases; the checker is trained on gold questions and only approximates human judgement (the human study is small, with low agreement on relevance); version 1 has about 1k Arabic training questions (version 2 has 8k); Wikipedia text is not school textbooks.
 
 ## Licenses
-Code: MIT. Data: see the table above. T5Gemma 2 weights: [Gemma Terms of Use](https://ai.google.dev/gemma/terms) (not redistributed; only LoRA deltas are committed). XLM-RoBERTa: MIT.
+Code: MIT. Data: see the tables above. T5Gemma 2 weights: [Gemma Terms of Use](https://ai.google.dev/gemma/terms) (not redistributed; only LoRA deltas are committed). XLM-RoBERTa: MIT.
