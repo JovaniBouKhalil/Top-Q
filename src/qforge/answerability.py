@@ -27,13 +27,17 @@ CLS_LORA_RANK = 16                      # rank of the LoRA matrices
 _PRE = {}   # cache: one tokenizer/packer per sequence length (building it is slow)
 
 
+_PRESET_FILES = ("config.json", "model.weights.h5", "tokenizer.json", "assets/tokenizer/vocabulary.spm")
+
+
 def _preset():
     """Local copy of the XLM-R preset if there is one (offline demo), else the KerasHub name."""
     from pathlib import Path
     # 1) artifacts/xlm_roberta_base_multi (shipped with the demo), 2) the kagglehub download cache
     for d in (ARTIFACTS / CLS_PRESET,
               Path.home() / ".cache/kagglehub/models/keras/xlm_roberta/keras" / CLS_PRESET / "3"):
-        if (d / "config.json").exists():
+        # every file must be there: kagglehub downloads them one by one, so the cache can be half full
+        if all((d / f).exists() for f in _PRESET_FILES):
             return str(d)
     return CLS_PRESET
 
