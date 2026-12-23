@@ -3,6 +3,7 @@
     python tests/smoke_web.py
 """
 import io
+import json
 import sys
 import threading
 import time
@@ -40,7 +41,7 @@ def wait(c, job, wanted):
 with TestClient(server.create_app(E.Engine(load=lambda: None, run=fake_run))) as c:
     post = lambda **b: c.post("/api/jobs", json=b)
     # refused requests
-    for body in [dict(text="short"), dict(text="x" * 30_001), dict(text=TEXT, count=2), dict(text=TEXT, count=99),
+    for body in [dict(text="short"), dict(text="x" * (server.MAX_CHARS + 1)), dict(text=TEXT, count=2), dict(text=TEXT, count=99),
                  dict(text=TEXT, count="6"), dict(text=5), dict()]:
         assert post(**body).status_code == 400, body
     assert c.post("/api/jobs", content=b"not json").status_code == 400
@@ -56,13 +57,16 @@ with TestClient(server.create_app(E.Engine(load=lambda: None, run=fake_run))) as
     assert wait(c, first, "done")["result"]["n"] == 5
     assert wait(c, ids[0], "failed")["result"] is None        # an error does not stop the next jobs
     wait(c, ids[-1], "done")
+    # the longest allowed Arabic text, with every letter written as \\uXXXX (6 bytes), is accepted
+    body = json.dumps(dict(text=("نص طويل " * server.MAX_CHARS)[:server.MAX_CHARS - 1] + "."))
+    assert len(body) > 1024 * 1024 and c.post("/api/jobs", content=body).status_code == 202
     # uploads
     up = lambda name, data: c.post("/api/extract", params={"name": name}, content=data)
     assert "1889" in up("a.txt", TEXT.encode()).json()["text"]
     d, buf = docx.Document(), io.BytesIO()
     d.add_paragraph(TEXT); d.save(buf)
     assert "1889" in up("a.DOCX", buf.getvalue()).json()["text"]
-    long = up("a.txt", (TEXT * 200).encode()).json()
+    long = up("a.txt", (TEXT * (server.MAX_CHARS // len(TEXT) + 2)).encode()).json()
     assert long["shortened"] and len(long["text"]) == server.MAX_CHARS
     for name, data in [("a.exe", b"x" * 200), ("a.pdf", b"not a pdf"), ("a.docx", b"no"), ("a.txt", b""),
                        ("a.txt", b"x" * (server.MAX_FILE + 1))]:

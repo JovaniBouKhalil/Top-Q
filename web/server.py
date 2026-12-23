@@ -24,10 +24,10 @@ from starlette.staticfiles import StaticFiles
 from engine import Busy, Engine
 
 HERE = Path(__file__).resolve().parent
-MAX_CHARS = 30_000              # about 10 pages of text
+MAX_CHARS = 240_000             # about 80 pages of text
 MIN_CHARS = 80
-MAX_FILE = 8 * 1024 * 1024      # 8 MB
-MAX_PAGES = 40
+MAX_FILE = 20 * 1024 * 1024     # 20 MB (the page checks the same size: tool.js)
+MAX_PAGES = 80
 MAX_UNZIPPED = 60 * 1024 * 1024 # a .docx is a zip: refuse one that expands to a huge size
 
 
@@ -97,7 +97,7 @@ async def extract(request):
 async def create_job(request):
     """Check the request and put it in the line."""
     try:
-        body = json.loads(await read_body(request, 1024 * 1024))
+        body = json.loads(await read_body(request, 2 * 1024 * 1024))
         text, count = body["text"], body.get("count", 6)
         assert isinstance(text, str) and type(count) is int
     except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
@@ -106,7 +106,7 @@ async def create_job(request):
     if len(text) < MIN_CHARS:
         raise BadInput("Please add a longer text: at least two or three sentences.")
     if len(text) > MAX_CHARS:
-        raise BadInput(f"This text is too long. The limit is {MAX_CHARS:,} characters (about 10 pages).")
+        raise BadInput(f"This text is too long. The limit is {MAX_CHARS:,} characters (about 80 pages).")
     if not 3 <= count <= 15:
         raise BadInput("Choose between 3 and 15 questions.")
     engine = request.app.state.engine

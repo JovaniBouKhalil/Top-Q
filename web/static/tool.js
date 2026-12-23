@@ -26,7 +26,7 @@ function menu(label, entries) {
 
 export function start(design) {
   const text = $("text"), view = $("view"), live = $("live"), body = document.body;
-  let max = 30000, models = "loading", busy = false, examples = [], sets = null, parts = null;
+  let max = 240000, models = "loading", busy = false, examples = [], sets = null, parts = null;
   const state = (s) => { body.dataset.state = s; delete body.dataset.editing; delete body.dataset.mode; };
   const announce = (t) => { live.textContent = ""; setTimeout(() => { live.textContent = t; }, 60); };
   const say = (m, bad) => { $("form-msg").textContent = m || ""; $("form-msg").hidden = !m; $("form-msg").classList.toggle("bad", !!bad); };
@@ -151,7 +151,7 @@ export function start(design) {
   async function upload(file) {
     if (!file || busy) return;
     if (!/\.(pdf|docx|txt)$/i.test(file.name)) { say("Use a PDF, Word (.docx) or text file.", true); return; }
-    if (file.size > 8 * 1024 * 1024) { say("This file is larger than 8 MB. Use a smaller one.", true); return; }
+    if (file.size > 20 * 1024 * 1024) { say("This file is larger than 20 MB. Use a smaller one.", true); return; }
     $("file-label").textContent = "Reading file"; say("");
     try {
       const r = await api("extract?name=file" + file.name.slice(file.name.lastIndexOf(".")).toLowerCase(), { method: "POST", body: file });
